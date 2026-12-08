@@ -1,93 +1,45 @@
-# Findly Campus — Phase 2
+# Findly Campus
 
-A React + Express + MongoDB version of the Phase 1 campus lost-and-found prototype. It includes authenticated accounts, server-side match scoring, live report suggestions, photo uploads, and a claim workflow.
+Findly Campus is a full-stack campus lost-and-found platform built with **React 19**, **Vite**, **Express 5**, **MongoDB**, and **Socket.IO**. Students and staff can report lost or found items in under 60 seconds, receive ranked smart matches, prove ownership safely using hidden details and 6-digit handover codes, and coordinate returns with the campus security desk.
 
-## Run it locally
+## Features
+- **4-Step Report Wizard**: Autosaved draft, live match suggestions as you type, up to 4 Sharp-processed WebP photos (EXIF stripped), and hidden `privateDetails` for found items.
+- **Smart Matching v2**: Weighted scoring across category, color, campus-zone graph distance, date overlap, and synonym-aware text similarity, with explainable breakdowns and permanent dismissal.
+- **Proof-of-Ownership Claims**: Multiple competing claims, side-by-side proof review, 6-digit handover codes, and per-claim chat.
+- **Real-Time Notifications**: Socket.IO in-app alerts, unread badge, and email notifications respecting user preferences.
+- **Security Desk & Admin Console**: Custody queue with CSV export, aggregated analytics, abuse moderation, user role management, and audit logs.
+- **PWA & Accessibility**: Light/dark themes, mobile bottom navigation, offline fallback, and keyboard shortcuts (`/` to search, `n` for new report).
 
-1. Install Node.js 20.19+ (or 22.12+) and npm. Vite 8 needs one of these supported Node versions. The project also needs a MongoDB database. [Vite setup requirements](https://vite.dev/guide/)
-2. Start MongoDB locally, or create a MongoDB Atlas database and copy its connection string.
-3. Copy `server/.env.example` to `server/.env`. Set `MONGODB_URI` to your database address. Generate a secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` and paste it into `JWT_SECRET`.
-4. From this project folder, install dependencies:
-
+## Local Setup
+1. Install **Node.js 20.19+ or 22.12+** and **MongoDB**.
+2. Copy `server/.env.example` to `server/.env` and set `MONGODB_URI` and a 24+ char `JWT_SECRET`.
+3. Install dependencies:
    ```bash
    npm install
    ```
-
-5. Load example users and reports:
-
+4. Seed demo accounts and sample reports:
    ```bash
    npm run seed
    ```
-
-6. Start the React site and API together:
-
+5. Start the client and API together:
    ```bash
    npm run dev
    ```
+   Open `http://localhost:5173`.
 
-7. Open `http://localhost:5173` and sign in with `demo@campus.edu` / `Demo@123`.
+### Demo Credentials
+- **Student**: `demo@campus.edu` / `Demo@123` (also `riya@campus.edu`, `kabir@campus.edu` / `Campus@123`)
+- **Security Desk**: `security@campus.edu` / `Security@123`
+- **Admin**: `admin@campus.edu` / `Admin@123`
 
-The other local sample accounts are `riya@campus.edu` and `kabir@campus.edu`, each with password `Campus@123`. These are development-only credentials. Do not publish the seeded accounts or reuse their passwords in a deployed app.
+## Scripts
+- `npm run dev` — Run React client (`5173`) and Express API (`4000`) concurrently.
+- `npm run lint` — Run ESLint across the workspace.
+- `npm test` — Run all server (Vitest + Supertest + MongoMemoryServer) and client (Vitest + Testing Library) tests.
+- `npm run build` — Build the production client into `client/dist/`.
+- `npm start` — Run the production Express server (serves API + `client/dist/`).
 
-To make a production frontend build, run `npm run build`. Then set production environment values and run `npm start`; Express serves `client/dist` and the API from the same origin.
-
-## What happens in the app
-
-1. **Sign in or register.** Express hashes new passwords and sets a signed JWT in an HTTP-only cookie. React asks `/api/auth/me` whether the session is valid.
-2. **Write a report.** The controlled React form holds each field in state. The date can be a range for cases where a student is unsure of the exact day. The optional photo is uploaded with the report.
-3. **See live suggestions.** React Context holds the current draft and suggestions. It waits briefly after edits, sends the draft to the API, and cancels stale requests. The preview route scores the draft without saving it.
-4. **Publish.** `POST /api/items` validates the form again, takes the reporter ID from the JWT, saves the MongoDB document, and returns ranked matches.
-5. **Claim and return an item.** A signed-in student can claim an open found report. Its reporter verifies the claim, then confirms the return to close the report. Each transition is checked by the API.
-
-## Matching algorithm
-
-The server considers only open lost-versus-found pairs. The weighted score is:
-
-| Signal | Weight | How the score is calculated |
-| --- | ---: | --- |
-| Category | 30% | Exact category match |
-| Color | 20% | Exact match; partial credit for Multicolor |
-| Campus zone | 20% | Shortest path in the campus-zone graph |
-| Date | 15% | Full credit when the reported date ranges overlap; lower credit as the gap grows |
-| Description | 15% | Jaccard overlap of normalized, stop-word-filtered title and description tokens |
-
-The graph in `server/src/services/matcher.js` is a sample campus map. Replace its adjacency list with the real paths between your campus zones. Each response includes the total and per-signal scores so the UI can explain the ranking.
-
-## Main API routes
-
-All item routes require a signed-in user.
-
-| Method and path | Purpose |
-| --- | --- |
-| `POST /api/auth/register` | Create an account |
-| `POST /api/auth/login` | Start a session |
-| `GET /api/auth/me` | Restore the current session |
-| `POST /api/auth/logout` | End the session |
-| `GET /api/items` | Browse open and in-progress reports |
-| `GET /api/items/mine` | Get the signed-in user’s reports |
-| `POST /api/items` | Validate and publish a report with an optional photo |
-| `POST /api/items/matches/preview` | Score an unsaved form draft for live suggestions |
-| `GET /api/items/:id/matches` | Get ranked matches for a saved report |
-| `GET /api/items/matches/all` | Get ranked open lost/found pairs for the matches screen |
-| `POST /api/items/:id/claim` | Claim an open found report |
-| `POST /api/items/:id/verify` | Reporter verifies a claim |
-| `POST /api/items/:id/close` | Reporter confirms return and closes the report |
-| `DELETE /api/items/:id` | Reporter deletes their own open report |
-
-The item state transitions are enforced as `open → claimed → verified → closed`. The API uses conditional MongoDB updates so a report can only move from its expected current state.
-
-## Folder guide
-
-- `client/src/components/` — sign-in, report form, item cards, match explanations, and dashboard screens.
-- `client/src/context/` — current user, report lists, and live suggestion state.
-- `client/src/api.js` — shared browser-to-API requests.
-- `server/src/models/` — Mongoose `User` and `Item` schemas.
-- `server/src/routes/` — authentication and item API endpoints.
-- `server/src/services/matcher.js` — weighted scorer and campus-zone graph.
-- `server/src/middleware/requireAuth.js` — JWT session check.
-- `server/src/scripts/seed.js` — repeatable local demo data setup.
-- `client/src/styles.css` and `client/src/landing.css` — styles carried over from Phase 1; `phase2.css` adds the responsive React app layout.
-
-## Phase 1 data
-
-Phase 1 reports and demo accounts live in each browser’s LocalStorage. This project starts with an empty MongoDB database, so it does not silently copy local browser data. Keep/export any Phase 1 data you need before switching. Do not migrate the old plaintext passwords; users should create new Phase 2 accounts.
+## Deployment
+- **Database**: MongoDB Atlas (`MONGODB_URI`).
+- **API + Static Client**: Deploy on Render, Railway, or Fly.io (`npm install && npm run build && npm start`), setting `NODE_ENV=production`, `JWT_SECRET`, `MONGODB_URI`, and `CLIENT_ORIGIN`.
+- **Docs**: See [docs/API.md](docs/API.md), [docs/SETUP.md](docs/SETUP.md), [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md), and [docs/DECISIONS.md](docs/DECISIONS.md).
