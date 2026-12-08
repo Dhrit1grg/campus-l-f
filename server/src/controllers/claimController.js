@@ -4,6 +4,7 @@ import Item from '../models/Item.js';
 import Message from '../models/Message.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { logAudit } from '../services/audit.js';
+import { notifyUser } from '../services/notifier.js';
 import { processUploadedPhotos } from '../services/imageService.js';
 import { hashToken } from '../services/tokens.js';
 
@@ -85,6 +86,14 @@ export async function createClaim(req, res) {
     meta: { itemId: String(item._id) },
     ip: req.ip
   });
+
+  await notifyUser({
+    userId: item.reportedBy,
+    type: 'claim_received',
+    title: 'New claim on your found item',
+    body: `Someone submitted ownership proof for “${item.title}”.`,
+    link: `/app/claims/${claim._id}`
+  }).catch(() => {});
 
   const populated = await Claim.findById(claim._id)
     .populate('claimant', 'name')
@@ -199,6 +208,14 @@ export async function approveClaim(req, res) {
     ip: req.ip
   });
 
+  await notifyUser({
+    userId: claim.claimant._id || claim.claimant,
+    type: 'claim_approved',
+    title: 'Your claim was approved!',
+    body: `Your 6-digit handover code is ready for “${claim.item.title}”.`,
+    link: `/app/claims/${claim._id}`
+  }).catch(() => {});
+
   const refreshed = await loadAuthorizedClaim(claim._id, req);
   return res.json({ claim: serializeClaim(refreshed.claim, req) });
 }
@@ -310,6 +327,14 @@ export async function confirmHandover(req, res) {
     meta: { itemId: String(claim.item._id) },
     ip: req.ip
   });
+
+  await notifyUser({
+    userId: claim.claimant._id || claim.claimant,
+    type: 'handover_done',
+    title: 'Handover confirmed!',
+    body: `“${claim.item.title}” has been marked as returned.`,
+    link: `/app/claims/${claim._id}`
+  }).catch(() => {});
 
   const refreshed = await loadAuthorizedClaim(claim._id, req);
   return res.json({ claim: serializeClaim(refreshed.claim, req) });

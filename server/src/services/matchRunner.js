@@ -3,6 +3,7 @@ import Match from '../models/Match.js';
 import Zone from '../models/Zone.js';
 import { MATCH_THRESHOLDS, ZONE_GRAPH_DEFAULT } from '../config/constants.js';
 import { scorePair } from './matcher.js';
+import { notifyUser } from './notifier.js';
 
 async function loadZoneGraph() {
   const zones = await Zone.find({ active: true }).lean();
@@ -46,6 +47,16 @@ export async function runMatchesForItem(itemDoc) {
       },
       { upsert: true, returnDocument: 'after' }
     );
+    if (!existing && result.score >= MATCH_THRESHOLDS.notifyScore) {
+      const lostDoc = item.type === 'lost' ? item : candidate;
+      await notifyUser({
+        userId: lostDoc.reportedBy,
+        type: 'match_found',
+        title: `New ${result.score}% match found!`,
+        body: `A found item may match your lost report “${lostDoc.title}”.`,
+        link: '/app/matches'
+      }).catch(() => {});
+    }
     savedMatches.push(updated);
   }
   return savedMatches;

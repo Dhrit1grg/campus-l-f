@@ -1,0 +1,28 @@
+import { useEffect } from 'react';
+import { io } from 'socket.io-client';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+
+export function useSocket() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const socket = io('/', { withCredentials: true, transports: ['websocket', 'polling'] });
+
+    socket.on('notification:new', payload => {
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications-unread'] });
+      if (payload?.notification?.title) {
+        toast.info(payload.notification.body, { title: payload.notification.title });
+      }
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [user, queryClient, toast]);
+}

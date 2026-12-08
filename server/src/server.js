@@ -1,11 +1,15 @@
+import { createServer } from 'node:http';
 import { env } from './config/env.js';
 import { connectDb } from './config/db.js';
 import { logger } from './config/logger.js';
+import { initSocket } from './services/socket.js';
 import app from './app.js';
 
 try {
   await connectDb();
-  app.listen(env.PORT, () => {
+  const server = createServer(app);
+  initSocket(server);
+  server.listen(env.PORT, () => {
     logger.info({ port: env.PORT, env: env.NODE_ENV }, `Findly API listening on http://localhost:${env.PORT}`);
   });
 } catch (error) {
