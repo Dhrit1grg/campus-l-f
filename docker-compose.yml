@@ -1,0 +1,39 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo_data:/data/db
+
+  server:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev --workspace=server"
+    ports:
+      - '4000:4000'
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      MONGODB_URI: mongodb://mongo:27017/findly_campus
+      JWT_SECRET: local-docker-dev-secret-change-in-prod-123456
+      CLIENT_ORIGIN: http://localhost:5173
+    volumes:
+      - .:/app
+    depends_on:
+      - mongo
+
+  client:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev --workspace=client"
+    ports:
+      - '5173:5173'
+    volumes:
+      - .:/app
+    depends_on:
+      - server
+
+volumes:
+  mongo_data:

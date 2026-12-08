@@ -65,7 +65,7 @@ export default function ReportForm({ onPublished }) {
       <span className="eyebrow">LIVE SUGGESTIONS</span>
       <h3>{previewLoading ? 'Comparing reports…' : scoreText}</h3>
       <p className="muted">Suggestions update as you enter details. Scores are calculated by the server.</p>
-      {suggestions.length ? suggestions.slice(0, 4).map((match, index) => <article className="suggestion" key={match.item._id}>
+      {suggestions.length ? suggestions.slice(0, 4).map(match => <article className="suggestion" key={match.item._id}>
         <div className="suggestion-score">{match.score}%</div><div><strong>{match.item.title}</strong><small>{match.item.type} · {match.item.zone} · {match.item.category}</small></div>
       </article>) : <div className="empty-small">Choose a few clues to see possible matches.</div>}
       <div className="weight-list compact"><div><span>Category</span><b>30%</b></div><div><span>Color</span><b>20%</b></div><div><span>Zone proximity</span><b>20%</b></div><div><span>Date window</span><b>15%</b></div><div><span>Description</span><b>15%</b></div></div>

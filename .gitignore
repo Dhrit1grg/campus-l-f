@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Build & coverage
+dist/
+build/
+coverage/
+
+# Uploads (keep .gitkeep)
+server/uploads/*
+!server/uploads/.gitkeep
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
