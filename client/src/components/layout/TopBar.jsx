@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, Moon, Search, Sun } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext.jsx';
@@ -7,7 +7,26 @@ import { Avatar, Button } from '../ui/index.js';
 export function TopBar({ user, unreadCount = 0 }) {
   const { resolvedTheme, toggleTheme } = useTheme();
   const [query, setQuery] = useState('');
+  const searchRef = useRef(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    function onKeyDown(event) {
+      const tag = event.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || event.target?.isContentEditable) {
+        return;
+      }
+      if (event.key === '/') {
+        event.preventDefault();
+        searchRef.current?.focus();
+      } else if (event.key === 'n') {
+        event.preventDefault();
+        navigate('/app/report');
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [navigate]);
 
   function handleSearch(e) {
     e.preventDefault();
@@ -20,9 +39,10 @@ export function TopBar({ user, unreadCount = 0 }) {
       <form className="app-topbar__search" onSubmit={handleSearch} role="search">
         <Search size={16} aria-hidden="true" />
         <input
+          ref={searchRef}
           type="search"
           aria-label="Search lost and found items"
-          placeholder="Search items, zones, clues…"
+          placeholder="Search items, zones, clues… ( / )"
           value={query}
           onChange={e => setQuery(e.target.value)}
         />

@@ -27,10 +27,13 @@ export function AppShell() {
 
   return (
     <div className="app-shell">
+      <a href="#main-content" className="sr-only">
+        Skip to content
+      </a>
       <Sidebar user={user} onSignOut={signOut} />
       <div className="app-main">
         <TopBar user={user} unreadCount={unreadCount} />
-        <main className="app-content">
+        <main id="main-content" className="app-content">
           <Outlet />
         </main>
       </div>
