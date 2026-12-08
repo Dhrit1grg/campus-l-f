@@ -81,3 +81,21 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 export const MAX_ITEM_PHOTOS = 4;
 export const AUTO_HIDE_FLAG_THRESHOLD = 5;
 export const ITEM_EXPIRY_DAYS = 90;
+
+export const MATCH_WEIGHTS = Object.freeze({
+  category: 0.25,
+  color: 0.15,
+  zone: 0.15,
+  date: 0.15,
+  description: 0.2,
+  photo: 0.1
+});
+
+export const MATCH_THRESHOLDS = Object.freeze({
+  minScore: 20,
+  possible: 35,
+  likely: 55,
+  strong: 75,
+  notifyScore: 55,
+  dateToleranceDays: 3
+});

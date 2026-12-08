@@ -1,6 +1,7 @@
 import Item from '../models/Item.js';
 import Report from '../models/Report.js';
 import { rankMatches, scorePair } from '../services/matcher.js';
+import { runMatchesForItem } from '../services/matchRunner.js';
 import { deletePhotoSet, processUploadedPhotos } from '../services/imageService.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { AUTO_HIDE_FLAG_THRESHOLD } from '../config/constants.js';
@@ -156,6 +157,7 @@ export async function createItem(req, res) {
       reportedBy: req.userId
     });
     const saved = await populated(Item.findById(item._id).select('+privateDetails'));
+    await runMatchesForItem(saved).catch(() => {});
     const candidates = await Item.find({
       type: saved.type === 'lost' ? 'found' : 'lost',
       status: 'open'
@@ -184,6 +186,7 @@ export async function updateItem(req, res) {
   Object.assign(item, req.body);
   await item.save();
   const saved = await populated(Item.findById(item._id).select('+privateDetails'));
+  await runMatchesForItem(saved).catch(() => {});
   return res.json({ item: serializeItem(saved, req) });
 }
 
