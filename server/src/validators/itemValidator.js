@@ -3,6 +3,7 @@ import {
   CATEGORIES,
   COLORS,
   CONTACT_PREFERENCES,
+  ITEM_STATUSES,
   ITEM_TYPES,
   MAX_DATE_RANGE_DAYS,
   ZONES
@@ -21,7 +22,9 @@ export const createItemSchema = z
     type: z.enum(ITEM_TYPES, { message: 'Choose lost or found.' }),
     category: z.enum(CATEGORIES, { message: 'Choose a valid category, color, and campus zone.' }),
     color: z.enum(COLORS, { message: 'Choose a valid category, color, and campus zone.' }),
+    brand: z.string().trim().max(60).optional().default(''),
     zone: z.enum(ZONES, { message: 'Choose a valid category, color, and campus zone.' }),
+    exactLocationNote: z.string().trim().max(160).optional().default(''),
     title: z
       .string()
       .trim()
@@ -32,6 +35,7 @@ export const createItemSchema = z
       .trim()
       .min(1, 'Add a title up to 70 characters and a description up to 700 characters.')
       .max(700, 'Add a title up to 70 characters and a description up to 700 characters.'),
+    privateDetails: z.string().trim().max(500).optional().default(''),
     dateFrom: dayString,
     dateTo: dayString.optional(),
     contactPreference: z.enum(CONTACT_PREFERENCES).optional().default('Email')
@@ -50,11 +54,24 @@ export const createItemSchema = z
     }
   });
 
+export const updateItemSchema = z.object({
+  title: z.string().trim().min(1).max(70).optional(),
+  description: z.string().trim().min(1).max(700).optional(),
+  category: z.enum(CATEGORIES).optional(),
+  color: z.enum(COLORS).optional(),
+  brand: z.string().trim().max(60).optional(),
+  zone: z.enum(ZONES).optional(),
+  exactLocationNote: z.string().trim().max(160).optional(),
+  privateDetails: z.string().trim().max(500).optional(),
+  contactPreference: z.enum(CONTACT_PREFERENCES).optional()
+});
+
 export const previewMatchesSchema = z.object({
   type: z.enum(ITEM_TYPES, { message: 'Choose lost or found.' }),
   category: z.enum(CATEGORIES, { message: 'Choose a valid category.' }).optional().or(z.literal('')),
   color: z.enum(COLORS, { message: 'Choose a valid color.' }).optional().or(z.literal('')),
   zone: z.enum(ZONES, { message: 'Choose a valid campus zone.' }).optional().or(z.literal('')),
+  brand: z.string().max(60).optional(),
   title: z.string().max(70).optional(),
   description: z.string().max(700).optional(),
   dateFrom: z.string().optional(),
@@ -64,6 +81,19 @@ export const previewMatchesSchema = z.object({
 export const listItemsQuerySchema = z.object({
   type: z.enum(ITEM_TYPES).optional(),
   category: z.enum(CATEGORIES).optional(),
+  color: z.enum(COLORS).optional(),
   zone: z.enum(ZONES).optional(),
-  search: z.string().max(100).optional()
+  status: z.enum(ITEM_STATUSES).optional(),
+  mine: z.enum(['true', 'false']).optional(),
+  dateFrom: dayString.optional(),
+  dateTo: dayString.optional(),
+  sort: z.enum(['newest', 'nearest_date']).optional().default('newest'),
+  search: z.string().max(100).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(18)
+});
+
+export const flagItemSchema = z.object({
+  reason: z.enum(['spam', 'inappropriate', 'duplicate', 'fake', 'other']),
+  details: z.string().trim().max(500).optional().default('')
 });

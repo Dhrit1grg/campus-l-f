@@ -1,17 +1,25 @@
-import { unlinkSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
 import Item from '../models/Item.js';
+import Report from '../models/Report.js';
 import { rankMatches, scorePair } from '../services/matcher.js';
+import { deletePhotoSet, processUploadedPhotos } from '../services/imageService.js';
 import { ApiError } from '../middleware/errorHandler.js';
-import { uploadDir } from '../middleware/upload.js';
+import { AUTO_HIDE_FLAG_THRESHOLD } from '../config/constants.js';
 
 const populated = query => query.populate('reportedBy', 'name').populate('claimedBy', 'name');
 
-function removeUploadedFile(file) {
-  if (!file?.path) return;
-  try {
-    unlinkSync(file.path);
-  } catch {}
+function canViewPrivateDetails(item, req) {
+  if (!req?.userId) return false;
+  if (['security', 'admin'].includes(req.userRole)) return true;
+  const ownerId = item.reportedBy?._id ? String(item.reportedBy._id) : String(item.reportedBy);
+  return ownerId === String(req.userId);
+}
+
+function serializeItem(itemDoc, req) {
+  const obj = typeof itemDoc.toObject === 'function' ? itemDoc.toObject() : { ...itemDoc };
+  if (!canViewPrivateDetails(obj, req)) {
+    delete obj.privateDetails;
+  }
+  return obj;
 }
 
 export async function previewMatches(req, res) {
@@ -42,52 +50,141 @@ export async function listAllMatches(_req, res) {
 }
 
 export async function listMine(req, res) {
-  const items = await populated(Item.find({ reportedBy: req.userId }).sort({ createdAt: -1 }));
-  return res.json({ items });
+  const items = await populated(
+    Item.find({ reportedBy: req.userId, status: { $ne: 'removed' } })
+      .select('+privateDetails')
+      .sort({ createdAt: -1 })
+  );
+  const serialized = items.map(item => serializeItem(item, req));
+  return res.json({ items: serialized, data: serialized });
 }
 
 export async function listItems(req, res) {
-  const { type, category, zone, search } = req.validated?.query || {};
-  const query = { status: { $ne: 'closed' } };
-  if (type) query.type = type;
-  if (category) query.category = category;
-  if (zone) query.zone = zone;
-  const items = await populated(Item.find(query).sort({ createdAt: -1 }).limit(300));
-  const needle = String(search || '').trim().toLowerCase();
-  const filtered = needle
-    ? items.filter(item => `${item.title} ${item.description}`.toLowerCase().includes(needle))
-    : items;
-  return res.json({ items: filtered });
+  const q = req.validated?.query || {};
+  const page = Number(q.page || 1);
+  const pageSize = Number(q.pageSize || 18);
+
+  const filter = {
+    status: q.status ? q.status : { $nin: ['closed', 'removed', 'expired'] }
+  };
+  if (q.type) filter.type = q.type;
+  if (q.category) filter.category = q.category;
+  if (q.color) filter.color = q.color;
+  if (q.zone) filter.zone = q.zone;
+  if (q.mine === 'true') filter.reportedBy = req.userId;
+  if (q.dateFrom) filter.dateTo = { $gte: new Date(`${q.dateFrom}T00:00:00.000Z`) };
+  if (q.dateTo) {
+    filter.dateFrom = { ...(filter.dateFrom || {}), $lte: new Date(`${q.dateTo}T23:59:59.999Z`) };
+  }
+
+  const needle = String(q.search || '').trim();
+  if (needle) {
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'i');
+    filter.$or = [{ title: regex }, { description: regex }, { brand: regex }];
+  }
+
+  const sortOrder = q.sort === 'nearest_date' ? { dateFrom: -1, createdAt: -1 } : { createdAt: -1 };
+
+  const [total, rawItems] = await Promise.all([
+    Item.countDocuments(filter),
+    populated(
+      Item.find(filter)
+        .sort(sortOrder)
+        .skip((page - 1) * pageSize)
+        .limit(pageSize)
+    )
+  ]);
+
+  const data = rawItems.map(item => serializeItem(item, req));
+  return res.json({ data, items: data, page, pageSize, total });
+}
+
+export async function getItemById(req, res) {
+  const item = await populated(
+    Item.findOneAndUpdate(
+      { _id: req.params.id, status: { $ne: 'removed' } },
+      { $inc: { viewCount: 1 } },
+      { returnDocument: 'after' }
+    ).select('+privateDetails')
+  );
+  if (!item) throw new ApiError(404, 'REPORT_NOT_FOUND', 'Report not found.');
+  return res.json({ item: serializeItem(item, req) });
+}
+
+export async function getSimilarItems(req, res) {
+  const item = await Item.findById(req.params.id).lean();
+  if (!item) throw new ApiError(404, 'REPORT_NOT_FOUND', 'Report not found.');
+
+  const similar = await populated(
+    Item.find({
+      _id: { $ne: item._id },
+      type: item.type,
+      status: 'open',
+      $or: [{ category: item.category }, { zone: item.zone }]
+    })
+      .sort({ createdAt: -1 })
+      .limit(6)
+  );
+  return res.json({ data: similar.map(s => serializeItem(s, req)) });
 }
 
 export async function createItem(req, res) {
+  const uploadedFiles = [
+    ...(req.files?.photos || []),
+    ...(req.files?.photo || []),
+    ...(req.file ? [req.file] : [])
+  ];
+  const photos = await processUploadedPhotos(uploadedFiles);
+
   try {
     const item = await Item.create({
       type: req.body.type,
       category: req.body.category,
       color: req.body.color,
+      brand: req.body.brand || '',
       zone: req.body.zone,
+      exactLocationNote: req.body.exactLocationNote || '',
       dateFrom: new Date(`${req.body.dateFrom}T00:00:00.000Z`),
       dateTo: new Date(`${req.body.dateTo || req.body.dateFrom}T00:00:00.000Z`),
       title: req.body.title,
       description: req.body.description,
+      privateDetails: req.body.type === 'found' ? req.body.privateDetails || '' : '',
       contactPreference: req.body.contactPreference,
-      photoUrl: req.file ? `/uploads/${req.file.filename}` : '',
+      photoUrl: photos[0]?.url || '',
+      photos,
       reportedBy: req.userId
     });
-    const saved = await populated(Item.findById(item._id));
+    const saved = await populated(Item.findById(item._id).select('+privateDetails'));
     const candidates = await Item.find({
       type: saved.type === 'lost' ? 'found' : 'lost',
       status: 'open'
     }).lean();
     return res.status(201).json({
-      item: saved,
+      item: serializeItem(saved, req),
       matches: rankMatches(saved.toObject(), candidates)
     });
   } catch (error) {
-    removeUploadedFile(req.file);
+    await deletePhotoSet(photos);
     throw error;
   }
+}
+
+export async function updateItem(req, res) {
+  const item = await Item.findOne({
+    _id: req.params.id,
+    reportedBy: req.userId,
+    status: 'open'
+  }).select('+privateDetails');
+
+  if (!item) {
+    throw new ApiError(404, 'REPORT_NOT_FOUND', 'Open report not found, or you do not own it.');
+  }
+
+  Object.assign(item, req.body);
+  await item.save();
+  const saved = await populated(Item.findById(item._id).select('+privateDetails'));
+  return res.json({ item: serializeItem(saved, req) });
 }
 
 export async function getItemMatches(req, res) {
@@ -115,7 +212,7 @@ export async function claimItem(req, res) {
       'This found report is no longer open, or it is your own report.'
     );
   }
-  return res.json({ item: await populated(Item.findById(item._id)) });
+  return res.json({ item: serializeItem(await populated(Item.findById(item._id)), req) });
 }
 
 export async function verifyItem(req, res) {
@@ -131,7 +228,7 @@ export async function verifyItem(req, res) {
       'Only the report owner can verify a claim that is still claimed.'
     );
   }
-  return res.json({ item: await populated(Item.findById(item._id)) });
+  return res.json({ item: serializeItem(await populated(Item.findById(item._id)), req) });
 }
 
 export async function closeItem(req, res) {
@@ -147,19 +244,38 @@ export async function closeItem(req, res) {
       'Only the report owner can close a verified report.'
     );
   }
-  return res.json({ item: await populated(Item.findById(item._id)) });
+  return res.json({ item: serializeItem(await populated(Item.findById(item._id)), req) });
 }
 
 export async function deleteItem(req, res) {
-  const item = await Item.findOne({ _id: req.params.id, reportedBy: req.userId, status: 'open' });
+  const item = await Item.findOneAndUpdate(
+    { _id: req.params.id, reportedBy: req.userId, status: { $in: ['open', 'expired'] } },
+    { $set: { status: 'removed' } },
+    { returnDocument: 'after' }
+  );
   if (!item) {
     throw new ApiError(404, 'REPORT_NOT_FOUND', 'Open report not found, or you do not own it.');
   }
-  await item.deleteOne();
-  if (item.photoUrl) {
-    try {
-      unlinkSync(resolve(uploadDir, basename(item.photoUrl)));
-    } catch {}
+  return res.json({ message: 'Report removed.' });
+}
+
+export async function flagItem(req, res) {
+  const item = await Item.findOne({ _id: req.params.id, status: { $ne: 'removed' } });
+  if (!item) throw new ApiError(404, 'REPORT_NOT_FOUND', 'Report not found.');
+
+  await Report.create({
+    reporter: req.userId,
+    targetType: 'item',
+    targetId: item._id,
+    reason: req.body.reason,
+    details: req.body.details || ''
+  });
+
+  item.flaggedCount = (item.flaggedCount || 0) + 1;
+  if (item.flaggedCount >= AUTO_HIDE_FLAG_THRESHOLD) {
+    item.status = 'removed';
   }
-  return res.json({ message: 'Report deleted.' });
+  await item.save();
+
+  return res.status(201).json({ message: 'Report flagged for moderation.' });
 }

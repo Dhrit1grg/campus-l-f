@@ -2,12 +2,14 @@ import { Router } from 'express';
 import * as itemController from '../controllers/itemController.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireVerified } from '../middleware/requireRole.js';
-import { uploadPhoto } from '../middleware/upload.js';
+import { uploadPhotos } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
 import {
   createItemSchema,
+  flagItemSchema,
   listItemsQuerySchema,
-  previewMatchesSchema
+  previewMatchesSchema,
+  updateItemSchema
 } from '../validators/itemValidator.js';
 
 const router = Router();
@@ -18,11 +20,24 @@ router.post('/matches/preview', validate(previewMatchesSchema), itemController.p
 router.get('/matches/all', itemController.listAllMatches);
 router.get('/mine', itemController.listMine);
 router.get('/', validate(listItemsQuerySchema, 'query'), itemController.listItems);
-router.post('/', requireVerified, uploadPhoto.single('photo'), validate(createItemSchema), itemController.createItem);
+router.post(
+  '/',
+  requireVerified,
+  uploadPhotos.fields([
+    { name: 'photos', maxCount: 4 },
+    { name: 'photo', maxCount: 1 }
+  ]),
+  validate(createItemSchema),
+  itemController.createItem
+);
+router.get('/:id', itemController.getItemById);
+router.patch('/:id', validate(updateItemSchema), itemController.updateItem);
+router.get('/:id/similar', itemController.getSimilarItems);
 router.get('/:id/matches', itemController.getItemMatches);
 router.post('/:id/claim', requireVerified, itemController.claimItem);
 router.post('/:id/verify', itemController.verifyItem);
 router.post('/:id/close', itemController.closeItem);
+router.post('/:id/flag', validate(flagItemSchema), itemController.flagItem);
 router.delete('/:id', itemController.deleteItem);
 
 export default router;

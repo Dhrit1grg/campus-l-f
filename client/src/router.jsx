@@ -12,6 +12,10 @@ const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage.jsx'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage.jsx'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage.jsx'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage.jsx'));
+const ReportPage = lazy(() => import('./pages/ReportPage.jsx'));
+const BrowsePage = lazy(() => import('./pages/BrowsePage.jsx'));
+const ItemDetailPage = lazy(() => import('./pages/ItemDetailPage.jsx'));
+const MyReportsPage = lazy(() => import('./pages/MyReportsPage.jsx'));
 const DevUiPage = lazy(() => import('./pages/DevUiPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
@@ -96,6 +100,10 @@ export function AppRoutes() {
               </ItemsProvider>
             }
           />
+          <Route path="report" element={<ReportPage />} />
+          <Route path="browse" element={<BrowsePage />} />
+          <Route path="items/:id" element={<ItemDetailPage />} />
+          <Route path="my-reports" element={<MyReportsPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="settings" element={<ProfilePage />} />
           <Route

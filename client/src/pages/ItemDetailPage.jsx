@@ -1,0 +1,349 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { format } from 'date-fns';
+import { Flag, MapPin, Share2, ShieldAlert, Trash2 } from 'lucide-react';
+import { itemsApi } from '../api/items.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import { PageHeader } from '../components/layout/PageHeader.jsx';
+import { ItemCard } from '../components/items/ItemCard.jsx';
+import {
+  Badge,
+  Button,
+  Card,
+  Input,
+  Modal,
+  Select,
+  Skeleton
+} from '../components/ui/index.js';
+
+export default function ItemDetailPage() {
+  const { id } = useParams();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+
+  const [lightboxUrl, setLightboxUrl] = useState('');
+  const [flagOpen, setFlagOpen] = useState(false);
+  const [flagReason, setFlagReason] = useState('spam');
+  const [flagDetails, setFlagDetails] = useState('');
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ['item', id],
+    queryFn: () => itemsApi.get(id)
+  });
+
+  const { data: similarData } = useQuery({
+    queryKey: ['item-similar', id],
+    queryFn: () => itemsApi.similar(id),
+    enabled: Boolean(data?.item)
+  });
+
+  const item = data?.item;
+  const similar = similarData?.data || [];
+
+  if (isLoading) {
+    return (
+      <div className="stack-md">
+        <Skeleton height={36} width="50%" />
+        <Skeleton height={280} />
+      </div>
+    );
+  }
+
+  if (isError || !item) {
+    return (
+      <Card>
+        <div className="stack-sm">
+          <h2>Report not found</h2>
+          <p className="text-sm text-muted">{error?.message || 'It may have been removed.'}</p>
+          <Link to="/app/browse">
+            <Button variant="secondary">Back to browse</Button>
+          </Link>
+        </div>
+      </Card>
+    );
+  }
+
+  const isOwner = String(item.reportedBy?._id || item.reportedBy) === String(user?.id);
+  const photos = item.photos?.length
+    ? item.photos
+    : item.photoUrl
+      ? [{ url: item.photoUrl, thumbUrl: item.photoUrl }]
+      : [];
+
+  async function handleAction(fn, msg) {
+    setBusy(true);
+    try {
+      await fn();
+      await queryClient.invalidateQueries({ queryKey: ['item', id] });
+      toast.success(msg);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDelete() {
+    setBusy(true);
+    try {
+      await itemsApi.remove(item._id);
+      toast.success('Report removed.');
+      navigate('/app/my-reports');
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+      setDeleteOpen(false);
+    }
+  }
+
+  async function handleFlag(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await itemsApi.flag(item._id, { reason: flagReason, details: flagDetails });
+      toast.success('Report flagged for moderation.');
+      setFlagOpen(false);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleShare() {
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(window.location.href).catch(() => {});
+    }
+    toast.info('Link copied to clipboard.');
+  }
+
+  return (
+    <div className="stack-lg">
+      <PageHeader
+        eyebrow={`${item.type.toUpperCase()} REPORT`}
+        title={item.title}
+        description={`${item.category} · ${item.color}${item.brand ? ` · ${item.brand}` : ''}`}
+        actions={
+          <div className="row-sm">
+            <Button variant="secondary" size="sm" onClick={handleShare}>
+              <Share2 size={16} /> Share
+            </Button>
+            {!isOwner && (
+              <Button variant="ghost" size="sm" onClick={() => setFlagOpen(true)}>
+                <Flag size={16} /> Report
+              </Button>
+            )}
+          </div>
+        }
+      />
+
+      <div
+        style={{
+          display: 'grid',
+          gap: 'var(--space-6)',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))'
+        }}
+      >
+        <Card>
+          <div className="stack-md">
+            <div className="row-sm">
+              <Badge variant={item.type}>{item.type.toUpperCase()}</Badge>
+              <Badge variant="info">{item.status}</Badge>
+              <span className="text-xs text-subtle">{item.viewCount || 0} views</span>
+            </div>
+
+            {photos.length > 0 && (
+              <div className="row-sm row-wrap">
+                {photos.map((p, idx) => (
+                  <button
+                    key={p.url + idx}
+                    type="button"
+                    onClick={() => setLightboxUrl(p.url)}
+                    style={{
+                      padding: 0,
+                      border: '1px solid var(--color-border)',
+                      borderRadius: 'var(--radius-md)',
+                      overflow: 'hidden',
+                      width: 140,
+                      height: 110
+                    }}
+                  >
+                    <img
+                      src={p.thumbUrl || p.url}
+                      alt={`${item.title} photo ${idx + 1}`}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <p>{item.description}</p>
+
+            <div className="stack-xs text-sm text-muted">
+              <span className="row-xs">
+                <MapPin size={15} /> {item.zone}
+                {item.exactLocationNote ? ` — ${item.exactLocationNote}` : ''}
+              </span>
+              <span>
+                Date window: {format(new Date(item.dateFrom), 'PP')} –{' '}
+                {format(new Date(item.dateTo), 'PP')}
+              </span>
+              <span>Preferred handover: {item.contactPreference}</span>
+              <span>Reported by: {item.reportedBy?.name || 'Student'}</span>
+            </div>
+
+            {item.privateDetails && (
+              <div
+                style={{
+                  padding: 'var(--space-3)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--color-primary-soft)'
+                }}
+              >
+                <div className="row-xs text-xs" style={{ fontWeight: 700, color: 'var(--color-primary)' }}>
+                  <ShieldAlert size={14} /> PRIVATE IDENTIFYING DETAIL (ONLY YOU & SECURITY)
+                </div>
+                <p className="text-sm" style={{ marginTop: 4 }}>
+                  {item.privateDetails}
+                </p>
+              </div>
+            )}
+
+            <div className="row-sm row-wrap">
+              {!isOwner && item.type === 'found' && item.status === 'open' && (
+                <Button
+                  loading={busy}
+                  onClick={() =>
+                    handleAction(() => itemsApi.claim(item._id), 'Claim request sent!')
+                  }
+                >
+                  Claim this item
+                </Button>
+              )}
+              {isOwner && item.status === 'claimed' && (
+                <Button
+                  loading={busy}
+                  onClick={() =>
+                    handleAction(() => itemsApi.verify(item._id), 'Claim verified.')
+                  }
+                >
+                  Verify claim
+                </Button>
+              )}
+              {isOwner && item.status === 'verified' && (
+                <Button
+                  loading={busy}
+                  onClick={() =>
+                    handleAction(() => itemsApi.close(item._id), 'Report marked returned & closed.')
+                  }
+                >
+                  Confirm returned & close
+                </Button>
+              )}
+              {isOwner && item.status === 'open' && (
+                <Button variant="danger" onClick={() => setDeleteOpen(true)}>
+                  <Trash2 size={16} /> Delete
+                </Button>
+              )}
+            </div>
+          </div>
+        </Card>
+
+        <Card>
+          <div className="stack-md">
+            <h3>Status timeline</h3>
+            <ul className="stack-sm text-sm" style={{ paddingLeft: 18, margin: 0 }}>
+              <li>Reported on {format(new Date(item.createdAt), 'PPp')}</li>
+              {item.claimedAt && <li>Claimed on {format(new Date(item.claimedAt), 'PPp')}</li>}
+              {item.verifiedAt && <li>Verified on {format(new Date(item.verifiedAt), 'PPp')}</li>}
+              {item.closedAt && <li>Closed on {format(new Date(item.closedAt), 'PPp')}</li>}
+            </ul>
+          </div>
+        </Card>
+      </div>
+
+      {similar.length > 0 && (
+        <section className="stack-md">
+          <h2>Similar {item.type} items</h2>
+          <div className="grid-responsive">
+            {similar.slice(0, 3).map(s => (
+              <ItemCard key={s._id} item={s} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <Modal open={Boolean(lightboxUrl)} onClose={() => setLightboxUrl('')} title={item.title}>
+        {lightboxUrl && (
+          <img src={lightboxUrl} alt={item.title} style={{ width: '100%', borderRadius: 8 }} />
+        )}
+      </Modal>
+
+      <Modal
+        open={flagOpen}
+        onClose={() => setFlagOpen(false)}
+        title="Flag inappropriate report"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setFlagOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" loading={busy} onClick={handleFlag}>
+              Submit flag
+            </Button>
+          </>
+        }
+      >
+        <form className="stack-md" onSubmit={handleFlag}>
+          <Select
+            label="Reason"
+            value={flagReason}
+            onChange={e => setFlagReason(e.target.value)}
+            options={[
+              { value: 'spam', label: 'Spam or advertising' },
+              { value: 'inappropriate', label: 'Inappropriate content' },
+              { value: 'duplicate', label: 'Duplicate report' },
+              { value: 'fake', label: 'Fake / misleading' },
+              { value: 'other', label: 'Other' }
+            ]}
+          />
+          <Input
+            label="Details (optional)"
+            multiline
+            rows={3}
+            value={flagDetails}
+            onChange={e => setFlagDetails(e.target.value)}
+          />
+        </form>
+      </Modal>
+
+      <Modal
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title="Delete this report?"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="danger" loading={busy} onClick={handleDelete}>
+              Delete report
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted">
+          This removes “{item.title}” from active campus listings.
+        </p>
+      </Modal>
+    </div>
+  );
+}

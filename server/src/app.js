@@ -12,10 +12,11 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { notFound } from './middleware/notFound.js';
 import { apiLimiter } from './middleware/rateLimit.js';
 import { mongoSanitize } from './middleware/sanitize.js';
-import { uploadDir } from './middleware/upload.js';
+import { uploadDir } from './services/imageService.js';
 import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import itemRoutes from './routes/items.js';
+import metaRoutes from './routes/meta.js';
 
 const app = express();
 const here = dirname(fileURLToPath(import.meta.url));
@@ -58,6 +59,7 @@ app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api', apiLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/meta', metaRoutes);
 app.use('/api/items', itemRoutes);
 app.use('/api', notFound);
 
