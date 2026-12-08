@@ -1,9 +1,11 @@
 import { Router } from 'express';
 import * as itemController from '../controllers/itemController.js';
+import * as claimController from '../controllers/claimController.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireVerified } from '../middleware/requireRole.js';
 import { uploadPhotos } from '../middleware/upload.js';
 import { validate } from '../middleware/validate.js';
+import { createClaimSchema } from '../validators/claimValidator.js';
 import {
   createItemSchema,
   flagItemSchema,
@@ -35,6 +37,13 @@ router.patch('/:id', validate(updateItemSchema), itemController.updateItem);
 router.get('/:id/similar', itemController.getSimilarItems);
 router.get('/:id/matches', itemController.getItemMatches);
 router.post('/:id/claim', requireVerified, itemController.claimItem);
+router.post(
+  '/:id/claims',
+  requireVerified,
+  uploadPhotos.fields([{ name: 'proofPhotos', maxCount: 2 }]),
+  validate(createClaimSchema),
+  claimController.createClaim
+);
 router.post('/:id/verify', itemController.verifyItem);
 router.post('/:id/close', itemController.closeItem);
 router.post('/:id/flag', validate(flagItemSchema), itemController.flagItem);

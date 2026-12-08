@@ -1,0 +1,113 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import mongoose from 'mongoose';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'test-only-jwt-secret-key-at-least-32-chars';
+
+const { default: app } = await import('../src/app.js');
+const { clearTestOutbox, getTestOutbox } = await import('../src/services/mailer.js');
+
+let mongod;
+
+beforeAll(async () => {
+  mongod = await MongoMemoryServer.create();
+  await mongoose.connect(mongod.getUri());
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  if (mongod) await mongod.stop();
+});
+
+beforeEach(async () => {
+  clearTestOutbox();
+  await mongoose.connection.db.dropDatabase();
+});
+
+async function registerVerified(email, name = 'Student') {
+  const agent = request.agent(app);
+  await agent.post('/api/auth/register').send({ name, email, password: 'Password1' });
+  const text = getTestOutbox().at(-1).text;
+  const token = decodeURIComponent(text.match(/token=([^\s&]+)/)[1]);
+  await agent.post('/api/auth/verify-email').send({ token });
+  return agent;
+}
+
+describe('Phase 6 claims, proof of ownership, chat, and handover', () => {
+  it('completes full found->claim->approve->chat->handover flow and rejects invalid transitions', async () => {
+    const finder = await registerVerified('finder6@campus.edu', 'Finder');
+    const owner = await registerVerified('owner6@campus.edu', 'Owner');
+    const rival = await registerVerified('rival6@campus.edu', 'Rival');
+
+    const foundRes = await finder.post('/api/items').send({
+      type: 'found',
+      category: 'Electronics',
+      color: 'Black',
+      zone: 'Library',
+      dateFrom: '2026-08-19',
+      title: 'Black iPhone 15',
+      description: 'Found near 2nd floor tables.',
+      privateDetails: 'Wallpaper is a golden retriever'
+    });
+    const itemId = foundRes.body.item._id;
+
+    // Two competing claims
+    const claimOwner = await owner.post(`/api/items/${itemId}/claims`).send({
+      note: 'Lost it after class',
+      proofAnswers: [{ question: 'Lock screen?', answer: 'Golden retriever dog' }]
+    });
+    expect(claimOwner.status).toBe(201);
+    const ownerClaimId = claimOwner.body.claim._id;
+
+    const claimRival = await rival.post(`/api/items/${itemId}/claims`).send({
+      note: 'Think it is mine',
+      proofAnswers: [{ question: 'Lock screen?', answer: 'A mountain' }]
+    });
+    expect(claimRival.status).toBe(201);
+    const rivalClaimId = claimRival.body.claim._id;
+
+    // Claimant cannot see privateDetails; finder cannot see handoverCode before approval
+    const ownerView = await owner.get(`/api/claims/${ownerClaimId}`);
+    expect(ownerView.body.claim.item.privateDetails).toBeUndefined();
+
+    // Approve owner claim -> auto-rejects rival claim & generates 6-digit handover code
+    const approved = await finder.post(`/api/claims/${ownerClaimId}/approve`);
+    expect(approved.status).toBe(200);
+    expect(approved.body.claim.status).toBe('approved');
+    expect(approved.body.claim.handoverCode).toBeUndefined();
+
+    const rivalStatus = await rival.get(`/api/claims/${rivalClaimId}`);
+    expect(rivalStatus.body.claim.status).toBe('rejected');
+
+    // Invalid transition: cannot approve already approved claim
+    const doubleApprove = await finder.post(`/api/claims/${ownerClaimId}/approve`);
+    expect(doubleApprove.status).toBe(409);
+
+    // Owner fetches their 6-digit handover code
+    const ownerApproved = await owner.get(`/api/claims/${ownerClaimId}`);
+    const code = ownerApproved.body.claim.handoverCode;
+    expect(code).toMatch(/^\d{6}$/);
+
+    // Chat inside claim
+    const msgRes = await owner
+      .post(`/api/claims/${ownerClaimId}/messages`)
+      .send({ body: 'Meet at Library desk at 4pm?' });
+    expect(msgRes.status).toBe(201);
+
+    const msgs = await finder.get(`/api/claims/${ownerClaimId}/messages`);
+    expect(msgs.body.data).toHaveLength(1);
+
+    // Wrong handover code fails
+    const badHandover = await finder
+      .post(`/api/claims/${ownerClaimId}/handover`)
+      .send({ code: '000000' === code ? '111111' : '000000' });
+    expect(badHandover.status).toBe(400);
+
+    // Correct handover code completes return
+    const goodHandover = await finder.post(`/api/claims/${ownerClaimId}/handover`).send({ code });
+    expect(goodHandover.status).toBe(200);
+    expect(goodHandover.body.claim.status).toBe('handed_over');
+  });
+});

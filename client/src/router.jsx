@@ -17,6 +17,8 @@ const BrowsePage = lazy(() => import('./pages/BrowsePage.jsx'));
 const ItemDetailPage = lazy(() => import('./pages/ItemDetailPage.jsx'));
 const MyReportsPage = lazy(() => import('./pages/MyReportsPage.jsx'));
 const MatchesPage = lazy(() => import('./pages/MatchesPage.jsx'));
+const ClaimsPage = lazy(() => import('./pages/ClaimsPage.jsx'));
+const ClaimDetailPage = lazy(() => import('./pages/ClaimDetailPage.jsx'));
 const DevUiPage = lazy(() => import('./pages/DevUiPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
@@ -104,6 +106,8 @@ export function AppRoutes() {
           <Route path="report" element={<ReportPage />} />
           <Route path="browse" element={<BrowsePage />} />
           <Route path="matches" element={<MatchesPage />} />
+          <Route path="claims" element={<ClaimsPage />} />
+          <Route path="claims/:id" element={<ClaimDetailPage />} />
           <Route path="items/:id" element={<ItemDetailPage />} />
           <Route path="my-reports" element={<MyReportsPage />} />
           <Route path="profile" element={<ProfilePage />} />

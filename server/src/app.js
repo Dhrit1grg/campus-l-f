@@ -17,6 +17,7 @@ import authRoutes from './routes/auth.js';
 import userRoutes from './routes/users.js';
 import itemRoutes from './routes/items.js';
 import matchRoutes from './routes/matches.js';
+import claimRoutes from './routes/claims.js';
 import metaRoutes from './routes/meta.js';
 
 const app = express();
@@ -63,6 +64,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/meta', metaRoutes);
 app.use('/api/items', itemRoutes);
 app.use('/api/matches', matchRoutes);
+app.use('/api/claims', claimRoutes);
 app.use('/api', notFound);
 
 // In production the API can serve the built React app from the same origin.

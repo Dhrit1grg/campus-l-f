@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { ItemCard } from '../components/items/ItemCard.jsx';
+import { ClaimDialog } from '../components/claims/ClaimDialog.jsx';
 import {
   Badge,
   Button,
@@ -30,6 +31,7 @@ export default function ItemDetailPage() {
   const [flagReason, setFlagReason] = useState('spam');
   const [flagDetails, setFlagDetails] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [claimOpen, setClaimOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const { data, isLoading, isError, error } = useQuery({
@@ -218,15 +220,8 @@ export default function ItemDetailPage() {
             )}
 
             <div className="row-sm row-wrap">
-              {!isOwner && item.type === 'found' && item.status === 'open' && (
-                <Button
-                  loading={busy}
-                  onClick={() =>
-                    handleAction(() => itemsApi.claim(item._id), 'Claim request sent!')
-                  }
-                >
-                  Claim this item
-                </Button>
+              {!isOwner && item.type === 'found' && ['open', 'claimed'].includes(item.status) && (
+                <Button onClick={() => setClaimOpen(true)}>Claim this item</Button>
               )}
               {isOwner && item.status === 'claimed' && (
                 <Button
@@ -344,6 +339,8 @@ export default function ItemDetailPage() {
           This removes “{item.title}” from active campus listings.
         </p>
       </Modal>
+
+      <ClaimDialog item={item} open={claimOpen} onClose={() => setClaimOpen(false)} />
     </div>
   );
 }

@@ -1,0 +1,349 @@
+import { randomInt } from 'node:crypto';
+import Claim from '../models/Claim.js';
+import Item from '../models/Item.js';
+import Message from '../models/Message.js';
+import { ApiError } from '../middleware/errorHandler.js';
+import { logAudit } from '../services/audit.js';
+import { processUploadedPhotos } from '../services/imageService.js';
+import { hashToken } from '../services/tokens.js';
+
+const ACTIVE_CLAIM_STATUSES = ['pending', 'proof_submitted'];
+
+function serializeClaim(claimDoc, req) {
+  const obj = typeof claimDoc.toObject === 'function' ? claimDoc.toObject() : { ...claimDoc };
+  const isClaimant = String(obj.claimant?._id || obj.claimant) === String(req.userId);
+  const itemOwnerId = String(obj.item?.reportedBy?._id || obj.item?.reportedBy || '');
+  const isOwnerOrStaff =
+    itemOwnerId === String(req.userId) || ['security', 'admin'].includes(req.userRole);
+
+  if (!isClaimant) {
+    delete obj.handoverCode;
+  }
+  if (!isOwnerOrStaff && obj.item) {
+    delete obj.item.privateDetails;
+  }
+  return obj;
+}
+
+export async function createClaim(req, res) {
+  const item = await Item.findById(req.params.id);
+  if (!item || item.status === 'removed' || item.status === 'closed' || item.status === 'expired') {
+    throw new ApiError(404, 'REPORT_NOT_FOUND', 'Report not found.');
+  }
+  if (item.type !== 'found') {
+    throw new ApiError(409, 'INVALID_ITEM_TYPE', 'Only found items can be claimed.');
+  }
+  if (!['open', 'claimed'].includes(item.status)) {
+    throw new ApiError(409, 'ITEM_NOT_CLAIMABLE', 'This item is no longer accepting claims.');
+  }
+  if (String(item.reportedBy) === String(req.userId)) {
+    throw new ApiError(409, 'SELF_CLAIM_FORBIDDEN', 'You cannot claim your own found report.');
+  }
+
+  const existing = await Claim.findOne({
+    item: item._id,
+    claimant: req.userId,
+    status: { $in: [...ACTIVE_CLAIM_STATUSES, 'approved'] }
+  });
+  if (existing) {
+    throw new ApiError(409, 'DUPLICATE_CLAIM', 'You already have an active claim on this item.');
+  }
+
+  const dayAgo = new Date(Date.now() - 86400000);
+  const dailyCount = await Claim.countDocuments({
+    claimant: req.userId,
+    createdAt: { $gte: dayAgo },
+    status: { $in: ACTIVE_CLAIM_STATUSES }
+  });
+  if (dailyCount >= 5) {
+    throw new ApiError(429, 'CLAIM_LIMIT_REACHED', 'Maximum 5 active claims per day.');
+  }
+
+  const uploaded = req.files?.proofPhotos || [];
+  const proofPhotos = await processUploadedPhotos(uploaded);
+
+  const hasProof = (req.body.proofAnswers?.length || 0) > 0 || proofPhotos.length > 0;
+  const claim = await Claim.create({
+    item: item._id,
+    claimant: req.userId,
+    status: hasProof ? 'proof_submitted' : 'pending',
+    proofAnswers: req.body.proofAnswers || [],
+    proofPhotos: proofPhotos.map(p => ({ url: p.url, thumbUrl: p.thumbUrl })),
+    note: req.body.note || ''
+  });
+
+  await Item.updateOne(
+    { _id: item._id, status: 'open' },
+    { $set: { status: 'claimed', claimedBy: req.userId, claimedAt: new Date() } }
+  );
+
+  await logAudit({
+    actor: req.userId,
+    action: 'claim.created',
+    entityType: 'Claim',
+    entityId: claim._id,
+    meta: { itemId: String(item._id) },
+    ip: req.ip
+  });
+
+  const populated = await Claim.findById(claim._id)
+    .populate('claimant', 'name')
+    .populate({ path: 'item', populate: { path: 'reportedBy', select: 'name' } });
+
+  return res.status(201).json({ claim: serializeClaim(populated, req) });
+}
+
+export async function listClaims(req, res) {
+  const role = req.query.role;
+  const myItems = await Item.find({ reportedBy: req.userId }).select('_id').lean();
+  const myItemIds = myItems.map(i => i._id);
+
+  let filter;
+  if (role === 'claimant') {
+    filter = { claimant: req.userId };
+  } else if (role === 'owner') {
+    filter = { item: { $in: myItemIds } };
+  } else {
+    filter = { $or: [{ claimant: req.userId }, { item: { $in: myItemIds } }] };
+  }
+
+  const claims = await Claim.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .populate('claimant', 'name')
+    .populate({
+      path: 'item',
+      select: '+privateDetails',
+      populate: { path: 'reportedBy', select: 'name' }
+    });
+
+  return res.json({ data: claims.map(c => serializeClaim(c, req)) });
+}
+
+async function loadAuthorizedClaim(claimId, req) {
+  const claim = await Claim.findById(claimId)
+    .select('+handoverCode +handoverCodeHash')
+    .populate('claimant', 'name')
+    .populate({
+      path: 'item',
+      select: '+privateDetails',
+      populate: { path: 'reportedBy', select: 'name' }
+    });
+
+  if (!claim) throw new ApiError(404, 'CLAIM_NOT_FOUND', 'Claim not found.');
+
+  const isClaimant = String(claim.claimant?._id || claim.claimant) === String(req.userId);
+  const isOwner = String(claim.item?.reportedBy?._id || claim.item?.reportedBy) === String(req.userId);
+  const isStaff = ['security', 'admin'].includes(req.userRole);
+
+  if (!isClaimant && !isOwner && !isStaff) {
+    throw new ApiError(403, 'FORBIDDEN', 'You do not have access to this claim.');
+  }
+
+  return { claim, isClaimant, isOwner, isStaff };
+}
+
+export async function getClaimById(req, res) {
+  const { claim } = await loadAuthorizedClaim(req.params.id, req);
+  return res.json({ claim: serializeClaim(claim, req) });
+}
+
+export async function approveClaim(req, res) {
+  const { claim, isOwner, isStaff } = await loadAuthorizedClaim(req.params.id, req);
+  if (!isOwner && !isStaff) {
+    throw new ApiError(403, 'FORBIDDEN', 'Only the item finder or security desk can approve.');
+  }
+  if (!ACTIVE_CLAIM_STATUSES.includes(claim.status)) {
+    throw new ApiError(409, 'INVALID_TRANSITION', 'Only a pending claim can be approved.');
+  }
+
+  const code = String(randomInt(100000, 999999));
+  claim.status = 'approved';
+  claim.decidedBy = req.userId;
+  claim.decidedAt = new Date();
+  claim.handoverCode = code;
+  claim.handoverCodeHash = hashToken(code);
+  await claim.save();
+
+  // Auto-reject competing pending claims on the same item
+  await Claim.updateMany(
+    { item: claim.item._id, _id: { $ne: claim._id }, status: { $in: ACTIVE_CLAIM_STATUSES } },
+    {
+      $set: {
+        status: 'rejected',
+        rejectionReason: 'Another claim was approved for this item.',
+        decidedBy: req.userId,
+        decidedAt: new Date()
+      }
+    }
+  );
+
+  await Item.updateOne(
+    { _id: claim.item._id },
+    {
+      $set: {
+        status: 'verified',
+        activeClaim: claim._id,
+        claimedBy: claim.claimant._id,
+        verifiedAt: new Date()
+      }
+    }
+  );
+
+  await logAudit({
+    actor: req.userId,
+    action: 'claim.approved',
+    entityType: 'Claim',
+    entityId: claim._id,
+    meta: { itemId: String(claim.item._id) },
+    ip: req.ip
+  });
+
+  const refreshed = await loadAuthorizedClaim(claim._id, req);
+  return res.json({ claim: serializeClaim(refreshed.claim, req) });
+}
+
+export async function rejectClaim(req, res) {
+  const { claim, isOwner, isStaff } = await loadAuthorizedClaim(req.params.id, req);
+  if (!isOwner && !isStaff) {
+    throw new ApiError(403, 'FORBIDDEN', 'Only the item finder or security desk can reject.');
+  }
+  if (!ACTIVE_CLAIM_STATUSES.includes(claim.status)) {
+    throw new ApiError(409, 'INVALID_TRANSITION', 'Only a pending claim can be rejected.');
+  }
+
+  claim.status = 'rejected';
+  claim.rejectionReason = req.body.reason || '';
+  claim.decidedBy = req.userId;
+  claim.decidedAt = new Date();
+  await claim.save();
+
+  const remaining = await Claim.countDocuments({
+    item: claim.item._id,
+    status: { $in: ACTIVE_CLAIM_STATUSES }
+  });
+  if (remaining === 0) {
+    await Item.updateOne(
+      { _id: claim.item._id, status: 'claimed' },
+      { $set: { status: 'open', claimedBy: null, claimedAt: null } }
+    );
+  }
+
+  await logAudit({
+    actor: req.userId,
+    action: 'claim.rejected',
+    entityType: 'Claim',
+    entityId: claim._id,
+    meta: { reason: claim.rejectionReason },
+    ip: req.ip
+  });
+
+  return res.json({ claim: serializeClaim(claim, req) });
+}
+
+export async function cancelClaim(req, res) {
+  const { claim, isClaimant } = await loadAuthorizedClaim(req.params.id, req);
+  if (!isClaimant) {
+    throw new ApiError(403, 'FORBIDDEN', 'Only the claimant can cancel this claim.');
+  }
+  if (!ACTIVE_CLAIM_STATUSES.includes(claim.status)) {
+    throw new ApiError(409, 'INVALID_TRANSITION', 'Approved or closed claims cannot be cancelled.');
+  }
+
+  claim.status = 'cancelled';
+  await claim.save();
+
+  const remaining = await Claim.countDocuments({
+    item: claim.item._id,
+    status: { $in: ACTIVE_CLAIM_STATUSES }
+  });
+  if (remaining === 0) {
+    await Item.updateOne(
+      { _id: claim.item._id, status: 'claimed' },
+      { $set: { status: 'open', claimedBy: null, claimedAt: null } }
+    );
+  }
+
+  await logAudit({
+    actor: req.userId,
+    action: 'claim.cancelled',
+    entityType: 'Claim',
+    entityId: claim._id,
+    ip: req.ip
+  });
+
+  return res.json({ claim: serializeClaim(claim, req) });
+}
+
+export async function confirmHandover(req, res) {
+  const { claim, isOwner, isStaff } = await loadAuthorizedClaim(req.params.id, req);
+  if (!isOwner && !isStaff) {
+    throw new ApiError(403, 'FORBIDDEN', 'Only the finder or security desk can confirm handover.');
+  }
+  if (claim.status !== 'approved') {
+    throw new ApiError(409, 'INVALID_TRANSITION', 'Claim must be approved before handover.');
+  }
+  if (hashToken(req.body.code) !== claim.handoverCodeHash) {
+    throw new ApiError(400, 'INVALID_HANDOVER_CODE', 'That 6-digit handover code does not match.');
+  }
+
+  claim.status = 'handed_over';
+  claim.handoverAt = new Date();
+  await claim.save();
+
+  await Item.updateOne(
+    { _id: claim.item._id },
+    {
+      $set: {
+        status: 'returned',
+        'custody.state': 'returned',
+        closedAt: new Date()
+      }
+    }
+  );
+
+  await logAudit({
+    actor: req.userId,
+    action: 'claim.handover_confirmed',
+    entityType: 'Claim',
+    entityId: claim._id,
+    meta: { itemId: String(claim.item._id) },
+    ip: req.ip
+  });
+
+  const refreshed = await loadAuthorizedClaim(claim._id, req);
+  return res.json({ claim: serializeClaim(refreshed.claim, req) });
+}
+
+export async function listMessages(req, res) {
+  await loadAuthorizedClaim(req.params.id, req);
+  const messages = await Message.find({ claim: req.params.id })
+    .sort({ createdAt: 1 })
+    .limit(200)
+    .populate('sender', 'name role')
+    .lean();
+
+  await Message.updateMany(
+    { claim: req.params.id, readBy: { $ne: req.userId } },
+    { $addToSet: { readBy: req.userId } }
+  );
+
+  return res.json({ data: messages });
+}
+
+export async function sendMessage(req, res) {
+  const { claim } = await loadAuthorizedClaim(req.params.id, req);
+  if (['rejected', 'cancelled'].includes(claim.status)) {
+    throw new ApiError(409, 'CLAIM_CLOSED', 'Cannot send messages on a closed or rejected claim.');
+  }
+
+  const msg = await Message.create({
+    claim: claim._id,
+    sender: req.userId,
+    body: req.body.body,
+    readBy: [req.userId]
+  });
+
+  const populated = await Message.findById(msg._id).populate('sender', 'name role').lean();
+  return res.status(201).json({ message: populated });
+}
