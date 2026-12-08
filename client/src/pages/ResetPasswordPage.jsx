@@ -32,7 +32,7 @@ export default function ResetPasswordPage() {
           <h2>Choose a new password</h2>
           {done ? (
             <div className="stack-md">
-              <div className="form-message success">Your password has been updated.</div>
+              <div className="alert alert--success">Your password has been updated.</div>
               <Link to="/login">
                 <Button fullWidth>Sign in with new password</Button>
               </Link>
@@ -48,7 +48,7 @@ export default function ResetPasswordPage() {
                 minLength={8}
                 required
               />
-              {error && <div className="form-message error">{error}</div>}
+              {error && <div className="alert alert--error">{error}</div>}
               <Button type="submit" loading={busy} fullWidth disabled={!token}>
                 Update password
               </Button>

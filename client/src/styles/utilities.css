@@ -32,6 +32,7 @@
 .text-xs { font-size: var(--text-xs); }
 .text-sm { font-size: var(--text-sm); }
 .text-lg { font-size: var(--text-lg); }
+.tabular { font-variant-numeric: tabular-nums; }
 
 .grid-responsive {
   display: grid;
@@ -55,4 +56,93 @@
   .grid-responsive-4 {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+/* Alerts & Banners */
+.alert {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+.alert--error {
+  background: var(--color-danger-bg);
+  color: var(--color-danger-fg);
+  border-color: rgba(239, 68, 68, 0.25);
+}
+.alert--success {
+  background: var(--color-success-bg);
+  color: var(--color-success-fg);
+  border-color: rgba(16, 185, 129, 0.25);
+}
+.alert--warning {
+  background: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+  border-color: rgba(245, 158, 11, 0.25);
+}
+.alert--info {
+  background: var(--color-info-bg);
+  color: var(--color-info-fg);
+  border-color: rgba(59, 130, 246, 0.25);
+}
+
+/* Split Auth Layout */
+.auth-split {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr;
+  background: var(--color-bg);
+}
+
+@media (min-width: 960px) {
+  .auth-split {
+    grid-template-columns: 1.05fr 1fr;
+  }
+}
+
+.auth-hero {
+  background: linear-gradient(145deg, #4f46e5 0%, #3730a3 55%, #1e1b4b 100%);
+  color: #ffffff;
+  padding: var(--space-8) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+
+@media (min-width: 960px) {
+  .auth-hero {
+    padding: var(--space-12);
+  }
+}
+
+.auth-hero h1 {
+  color: #ffffff;
+  font-size: clamp(1.85rem, 3.2vw, 2.65rem);
+  line-height: 1.12;
+}
+
+.auth-form-pane {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+}
+
+.auth-form-card {
+  width: 100%;
+  max-width: 420px;
+}
+
+/* Link button */
+.link-inline {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.link-inline:hover {
+  text-decoration: underline;
 }

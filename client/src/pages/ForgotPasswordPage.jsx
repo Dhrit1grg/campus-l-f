@@ -34,7 +34,7 @@ export default function ForgotPasswordPage() {
 
           {sentMessage ? (
             <div className="stack-md">
-              <div className="form-message success">{sentMessage}</div>
+              <div className="alert alert--success">{sentMessage}</div>
               <Link to="/login">
                 <Button variant="secondary" fullWidth>
                   Back to sign in
@@ -51,7 +51,7 @@ export default function ForgotPasswordPage() {
                 onChange={e => setEmail(e.target.value)}
                 required
               />
-              {error && <div className="form-message error">{error}</div>}
+              {error && <div className="alert alert--error">{error}</div>}
               <Button type="submit" loading={busy} fullWidth>
                 Send reset link
               </Button>
