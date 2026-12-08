@@ -1,8 +1,28 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { format, subDays } from 'date-fns';
-import { Check, HelpCircle, Sparkles, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Backpack,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  CreditCard,
+  CupSoda,
+  HelpCircle,
+  KeyRound,
+  Lock,
+  MapPin,
+  Package,
+  Search,
+  Shirt,
+  Smartphone,
+  Sparkles,
+  Watch,
+  X
+} from 'lucide-react';
 import { itemsApi, metaApi } from '../api/items.js';
 import { useDebounce } from '../hooks/useDebounce.js';
 import { useToast } from '../context/ToastContext.jsx';
@@ -13,12 +33,38 @@ import {
   Card,
   FileDropzone,
   Input,
-  Select,
   Stepper
 } from '../components/ui/index.js';
 
-const DRAFT_KEY = 'findly_report_draft_v1';
-const STEPS = ['Lost or Found', 'What', 'Where & When', 'Photos & Details'];
+const DRAFT_KEY = 'findly_report_draft_v2';
+const STEPS = ['Lost or Found', 'What', 'Where & When', 'Photos & Details', 'Review'];
+
+const CATEGORY_ICONS = {
+  Electronics: Smartphone,
+  Bag: Backpack,
+  'ID / Cards': CreditCard,
+  Keys: KeyRound,
+  Books: BookOpen,
+  Clothing: Shirt,
+  Accessories: Watch,
+  Bottle: CupSoda,
+  Other: Package
+};
+
+const COLOR_SWATCHES = {
+  Black: '#1C1B18',
+  White: '#FAF8F4',
+  Blue: '#5E747F',
+  Red: '#C2492F',
+  Green: '#1E7A57',
+  Grey: '#8A8475',
+  Brown: '#7C4A2D',
+  Yellow: '#F2A900',
+  Pink: '#D9777F',
+  Silver: '#CFC8B8',
+  Gold: '#B7791F',
+  Multicolor: 'conic-gradient(#C2492F, #F2A900, #1E7A57, #7C4A2D, #1C1B18, #FAF8F4, #C2492F)'
+};
 
 function todayStr(offsetDays = 0) {
   return format(subDays(new Date(), offsetDays), 'yyyy-MM-dd');
@@ -41,15 +87,20 @@ const initialDraft = {
 
 export default function ReportPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { toast } = useToast();
 
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState(() => {
+    const paramType = searchParams.get('type');
+    const override = paramType === 'lost' || paramType === 'found' ? { type: paramType } : {};
     try {
       const saved = localStorage.getItem(DRAFT_KEY);
-      return saved ? { ...initialDraft, ...JSON.parse(saved) } : initialDraft;
+      return saved
+        ? { ...initialDraft, ...JSON.parse(saved), ...override }
+        : { ...initialDraft, ...override };
     } catch {
-      return initialDraft;
+      return { ...initialDraft, ...override };
     }
   });
   const [photos, setPhotos] = useState([]);
@@ -71,31 +122,8 @@ export default function ReportPage() {
     'Hostel B',
     'Parking'
   ];
-  const categories = meta?.categories?.map(c => c.name) || [
-    'Electronics',
-    'Bag',
-    'ID / Cards',
-    'Keys',
-    'Books',
-    'Clothing',
-    'Accessories',
-    'Bottle',
-    'Other'
-  ];
-  const colors = meta?.colors || [
-    'Black',
-    'White',
-    'Blue',
-    'Red',
-    'Green',
-    'Grey',
-    'Brown',
-    'Yellow',
-    'Pink',
-    'Silver',
-    'Gold',
-    'Multicolor'
-  ];
+  const categories = meta?.categories?.map(c => c.name) || Object.keys(CATEGORY_ICONS);
+  const colors = meta?.colors || Object.keys(COLOR_SWATCHES);
 
   useEffect(() => {
     try {
@@ -105,14 +133,33 @@ export default function ReportPage() {
     }
   }, [draft]);
 
-  const debouncedDraft = useDebounce(draft, 400);
+  const photoPreviews = useMemo(
+    () =>
+      photos.map(file => ({
+        file,
+        url: URL.createObjectURL(file)
+      })),
+    [photos]
+  );
+
+  useEffect(() => {
+    return () => {
+      photoPreviews.forEach(p => URL.revokeObjectURL(p.url));
+    };
+  }, [photoPreviews]);
+
+  const debouncedDraft = useDebounce(draft, 350);
+  const hasClues =
+    step >= 1 &&
+    (debouncedDraft.title.trim().length >= 2 || debouncedDraft.description.trim().length >= 3);
+
   const { data: previewData, isFetching: previewLoading } = useQuery({
     queryKey: ['preview-matches', debouncedDraft],
     queryFn: () => itemsApi.previewMatches(debouncedDraft),
-    enabled: Boolean(debouncedDraft.title || debouncedDraft.description || debouncedDraft.category)
+    enabled: hasClues
   });
 
-  const suggestions = previewData?.matches || [];
+  const suggestions = hasClues ? previewData?.matches || [] : [];
 
   function update(field, value) {
     setDraft(prev => ({ ...prev, [field]: value }));
@@ -122,8 +169,27 @@ export default function ReportPage() {
     setPhotos(prev => [...prev, ...files].slice(0, 4));
   }
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  function canAdvance() {
+    if (step === 1) {
+      return draft.title.trim().length >= 2 && draft.description.trim().length >= 3;
+    }
+    return true;
+  }
+
+  function handleNext() {
+    if (step === 1 && !canAdvance()) {
+      toast.warning('Add a short title and description before continuing.');
+      return;
+    }
+    setStep(s => Math.min(STEPS.length - 1, s + 1));
+  }
+
+  async function handleSubmit() {
+    if (!draft.title.trim() || !draft.description.trim()) {
+      toast.error('Please add a title and description.');
+      setStep(1);
+      return;
+    }
     setBusy(true);
     try {
       const fd = new FormData();
@@ -133,7 +199,7 @@ export default function ReportPage() {
       photos.forEach(file => fd.append('photos', file));
       const res = await itemsApi.create(fd);
       localStorage.removeItem(DRAFT_KEY);
-      toast.success('Report published!');
+      toast.success("Report submitted. We'll tell you when something matches.");
       navigate(`/app/items/${res.item._id}`);
     } catch (err) {
       toast.error(err.message);
@@ -147,7 +213,8 @@ export default function ReportPage() {
       <PageHeader
         eyebrow="NEW REPORT"
         title="Report an item"
-        description="Complete in under 60 seconds. Live matches appear as you type."
+        description="Draft saves automatically as you go. Live matches update while you type."
+        actions={<Badge variant="neutral">Draft saved</Badge>}
       />
 
       <Stepper steps={STEPS} current={step} />
@@ -156,47 +223,78 @@ export default function ReportPage() {
         style={{
           display: 'grid',
           gap: 'var(--space-6)',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
           alignItems: 'start'
         }}
       >
+        {/* Main Wizard Card */}
         <Card>
-          <form className="stack-md" onSubmit={handleSubmit}>
+          <div className="stack-lg">
             {step === 0 && (
               <div className="stack-md">
-                <h3>What are you reporting?</h3>
-                <div className="grid-responsive">
+                <div className="stack-xs">
+                  <h3>What happened?</h3>
+                  <p className="text-sm text-muted">Choose whether you lost or found this item.</p>
+                </div>
+
+                <div
+                  className="grid-responsive"
+                  style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}
+                >
                   {[
                     {
                       value: 'lost',
                       title: 'I lost something',
-                      desc: 'Get notified when a matching found item is posted.'
+                      desc: 'Get notified as soon as a matching found report appears.',
+                      icon: Search,
+                      tint: 'var(--lost-tint)',
+                      fg: 'var(--lost)'
                     },
                     {
                       value: 'found',
                       title: 'I found something',
-                      desc: 'Help return it safely with a private ownership detail.'
+                      desc: 'Add a hidden detail so only the true owner can claim it.',
+                      icon: CheckCircle2,
+                      tint: 'var(--found-tint)',
+                      fg: 'var(--found)'
                     }
                   ].map(opt => {
                     const active = draft.type === opt.value;
+                    const Icon = opt.icon;
                     return (
                       <button
                         key={opt.value}
                         type="button"
                         onClick={() => update('type', opt.value)}
-                        className="ui-card ui-card--compact"
                         style={{
                           textAlign: 'left',
-                          borderColor: active ? 'var(--color-primary)' : 'var(--color-border)',
-                          background: active ? 'var(--color-primary-soft)' : 'var(--color-surface)'
+                          padding: 'var(--space-5)',
+                          borderRadius: 'var(--radius-lg)',
+                          border: `2px solid ${active ? opt.fg : 'var(--border)'}`,
+                          background: active ? opt.tint : 'var(--surface)',
+                          transition: 'all 150ms ease'
                         }}
                       >
-                        <div className="stack-xs">
+                        <div className="stack-sm">
                           <div className="row-between">
-                            <Badge variant={opt.value}>{opt.value.toUpperCase()}</Badge>
-                            {active && <Check size={16} color="var(--color-primary)" />}
+                            <span
+                              style={{
+                                width: 40,
+                                height: 40,
+                                borderRadius: 10,
+                                background: opt.tint,
+                                color: opt.fg,
+                                display: 'grid',
+                                placeItems: 'center'
+                              }}
+                            >
+                              <Icon size={20} strokeWidth={1.75} />
+                            </span>
+                            {active && <Check size={18} color={opt.fg} strokeWidth={2.5} />}
                           </div>
-                          <strong>{opt.title}</strong>
+                          <strong style={{ fontFamily: 'var(--font-display)', fontSize: '1.1rem' }}>
+                            {opt.title}
+                          </strong>
                           <span className="text-xs text-muted">{opt.desc}</span>
                         </div>
                       </button>
@@ -208,6 +306,7 @@ export default function ReportPage() {
 
             {step === 1 && (
               <div className="stack-md">
+                <h3>What is it?</h3>
                 <Input
                   label="Short title"
                   placeholder="e.g. Black HP laptop backpack"
@@ -216,27 +315,76 @@ export default function ReportPage() {
                   onChange={e => update('title', e.target.value)}
                   required
                 />
+
                 <div className="stack-xs">
                   <span className="ui-field__label">Category</span>
                   <div className="row-xs row-wrap">
-                    {categories.map(cat => (
-                      <Button
-                        key={cat}
-                        size="sm"
-                        variant={draft.category === cat ? 'primary' : 'secondary'}
-                        onClick={() => update('category', cat)}
-                      >
-                        {cat}
-                      </Button>
-                    ))}
+                    {categories.map(cat => {
+                      const active = draft.category === cat;
+                      const CatIcon = CATEGORY_ICONS[cat] || Package;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => update('category', cat)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                            minHeight: 36,
+                            padding: '0 12px',
+                            borderRadius: 'var(--radius-pill)',
+                            border: `1px solid ${active ? 'var(--ink)' : 'var(--border-strong)'}`,
+                            background: active ? 'var(--ink)' : 'var(--surface)',
+                            color: active ? 'var(--bg)' : 'var(--text)',
+                            fontSize: 'var(--text-xs)',
+                            fontWeight: 600
+                          }}
+                        >
+                          <CatIcon size={14} strokeWidth={1.75} />
+                          <span>{cat}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-                <Select
-                  label="Primary color"
-                  value={draft.color}
-                  onChange={e => update('color', e.target.value)}
-                  options={colors}
-                />
+
+                <div className="stack-xs">
+                  <span className="ui-field__label">
+                    Primary color: <strong className="text-muted">{draft.color}</strong>
+                  </span>
+                  <div className="row-xs row-wrap">
+                    {colors.map(c => {
+                      const active = draft.color === c;
+                      const isLight = ['White', 'Silver', 'Yellow'].includes(c);
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          title={c}
+                          aria-label={`Color ${c}`}
+                          onClick={() => update('color', c)}
+                          style={{
+                            width: 32,
+                            height: 32,
+                            borderRadius: 999,
+                            background: COLOR_SWATCHES[c] || '#8A8475',
+                            border: active
+                              ? '2px solid var(--focus)'
+                              : '1px solid var(--border-strong)',
+                            boxShadow: active ? '0 0 0 2px var(--brand-tint)' : 'none',
+                            display: 'grid',
+                            placeItems: 'center',
+                            color: isLight ? '#1C1B18' : '#FFFFFF'
+                          }}
+                        >
+                          {active && <Check size={14} strokeWidth={2.5} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <Input
                   label="Brand (optional)"
                   placeholder="e.g. Apple, Sony, Wildcraft"
@@ -244,17 +392,67 @@ export default function ReportPage() {
                   value={draft.brand}
                   onChange={e => update('brand', e.target.value)}
                 />
+
+                <Input
+                  label="Description"
+                  multiline
+                  rows={3}
+                  maxLength={700}
+                  placeholder="Add stickers, scratches, contents, or other clues…"
+                  value={draft.description}
+                  onChange={e => update('description', e.target.value)}
+                  required
+                />
               </div>
             )}
 
             {step === 2 && (
               <div className="stack-md">
-                <Select
-                  label="Campus zone"
-                  value={draft.zone}
-                  onChange={e => update('zone', e.target.value)}
-                  options={zones}
-                />
+                <h3>Where and when?</h3>
+
+                <div className="stack-xs">
+                  <span className="ui-field__label">Campus zone</span>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gap: 'var(--space-2)',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))'
+                    }}
+                  >
+                    {zones.map(z => {
+                      const active = draft.zone === z;
+                      return (
+                        <button
+                          key={z}
+                          type="button"
+                          onClick={() => update('zone', z)}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            minHeight: 42,
+                            padding: '8px 12px',
+                            borderRadius: 'var(--radius-sm)',
+                            border: `1.5px solid ${active ? 'var(--brand)' : 'var(--border)'}`,
+                            background: active ? 'var(--brand-tint)' : 'var(--surface)',
+                            color: 'var(--text)',
+                            fontSize: 'var(--text-xs)',
+                            fontWeight: active ? 700 : 500,
+                            textAlign: 'left'
+                          }}
+                        >
+                          <MapPin
+                            size={14}
+                            color={active ? 'var(--focus)' : 'var(--text-3)'}
+                            strokeWidth={1.75}
+                          />
+                          <span>{z}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <Input
                   label="Exact location note (optional)"
                   placeholder="e.g. 2nd floor reading table near window"
@@ -262,50 +460,55 @@ export default function ReportPage() {
                   value={draft.exactLocationNote}
                   onChange={e => update('exactLocationNote', e.target.value)}
                 />
-                <div className="row-sm row-wrap">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      const d = todayStr(0);
-                      update('dateFrom', d);
-                      update('dateTo', d);
-                    }}
-                  >
-                    Today
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      const d = todayStr(1);
-                      update('dateFrom', d);
-                      update('dateTo', d);
-                    }}
-                  >
-                    Yesterday
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      update('dateFrom', todayStr(7));
-                      update('dateTo', todayStr(0));
-                    }}
-                  >
-                    Last 7 days
-                  </Button>
+
+                <div className="stack-xs">
+                  <span className="ui-field__label">Date window</span>
+                  <div className="row-xs row-wrap">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        const d = todayStr(0);
+                        update('dateFrom', d);
+                        update('dateTo', d);
+                      }}
+                    >
+                      Today
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        const d = todayStr(1);
+                        update('dateFrom', d);
+                        update('dateTo', d);
+                      }}
+                    >
+                      Yesterday
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        update('dateFrom', todayStr(7));
+                        update('dateTo', todayStr(0));
+                      }}
+                    >
+                      Last 7 days
+                    </Button>
+                  </div>
                 </div>
+
                 <div className="row-md row-wrap">
                   <Input
-                    label="From date"
+                    label="From"
                     type="date"
                     value={draft.dateFrom}
                     onChange={e => update('dateFrom', e.target.value)}
                     required
                   />
                   <Input
-                    label="To date"
+                    label="To"
                     type="date"
                     value={draft.dateTo}
                     onChange={e => update('dateTo', e.target.value)}
@@ -317,89 +520,195 @@ export default function ReportPage() {
 
             {step === 3 && (
               <div className="stack-md">
-                <Input
-                  label="Description"
-                  multiline
-                  rows={4}
-                  maxLength={700}
-                  placeholder="Add stickers, scratches, contents, or other clues…"
-                  value={draft.description}
-                  onChange={e => update('description', e.target.value)}
-                  required
-                />
-
-                {draft.type === 'found' && (
-                  <Input
-                    label="Private identifying detail (hidden from public)"
-                    multiline
-                    rows={2}
-                    maxLength={500}
-                    hint="Only visible to you and security desk to verify the real owner (e.g. lock screen photo or initials inside)."
-                    value={draft.privateDetails}
-                    onChange={e => update('privateDetails', e.target.value)}
-                  />
-                )}
-
-                <Select
-                  label="Preferred handover / contact"
-                  value={draft.contactPreference}
-                  onChange={e => update('contactPreference', e.target.value)}
-                  options={['Email', 'Campus security desk', 'Class representative']}
-                />
+                <h3>Photos &amp; ownership details</h3>
 
                 <FileDropzone
                   multiple
                   onFiles={addPhotos}
-                  label="Add up to 4 photos (optional)"
-                  hint="EXIF location metadata is automatically stripped for privacy."
+                  label="Drag photos here or tap to upload (up to 4)"
+                  hint="JPG, PNG, or WebP · EXIF location metadata is stripped automatically."
                 />
 
-                {photos.length > 0 && (
-                  <div className="row-sm row-wrap">
-                    {photos.map((file, i) => (
-                      <div key={`${file.name}-${i}`} className="row-xs ui-badge ui-badge--neutral">
-                        <span>{file.name}</span>
+                {photoPreviews.length > 0 && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gap: 'var(--space-3)',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))'
+                    }}
+                  >
+                    {photoPreviews.map((p, idx) => (
+                      <div
+                        key={p.url}
+                        style={{
+                          position: 'relative',
+                          aspectRatio: '4 / 3',
+                          borderRadius: 'var(--radius-md)',
+                          overflow: 'hidden',
+                          border: '1px solid var(--border)'
+                        }}
+                      >
+                        <img
+                          src={p.url}
+                          alt={p.file.name}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        {idx === 0 && (
+                          <span
+                            style={{
+                              position: 'absolute',
+                              bottom: 6,
+                              left: 6,
+                              padding: '2px 6px',
+                              borderRadius: 6,
+                              background: '#1C1B18',
+                              color: '#F3F0E9',
+                              fontSize: 10,
+                              fontWeight: 600
+                            }}
+                          >
+                            Cover
+                          </span>
+                        )}
                         <button
                           type="button"
-                          aria-label={`Remove ${file.name}`}
-                          onClick={() => setPhotos(p => p.filter((_, idx) => idx !== i))}
-                          style={{ background: 'none', border: 'none', padding: 2 }}
+                          aria-label={`Remove ${p.file.name}`}
+                          onClick={() => setPhotos(prev => prev.filter((_, i) => i !== idx))}
+                          style={{
+                            position: 'absolute',
+                            top: 6,
+                            right: 6,
+                            width: 24,
+                            height: 24,
+                            borderRadius: 999,
+                            border: 'none',
+                            background: '#1C1B18',
+                            color: '#FAF8F4',
+                            display: 'grid',
+                            placeItems: 'center'
+                          }}
                         >
-                          <Trash2 size={14} />
+                          <X size={14} />
                         </button>
                       </div>
                     ))}
                   </div>
                 )}
+
+                {draft.type === 'found' && (
+                  <div
+                    className="stack-sm"
+                    style={{
+                      padding: 'var(--space-4)',
+                      borderRadius: 'var(--radius-md)',
+                      background: 'var(--brand-tint)',
+                      border: '1px solid var(--brand)'
+                    }}
+                  >
+                    <div className="row-xs text-xs" style={{ fontWeight: 700 }}>
+                      <Lock size={14} strokeWidth={1.75} />
+                      <span>PRIVATE IDENTIFYING DETAIL (HIDDEN FROM PUBLIC)</span>
+                    </div>
+                    <Input
+                      multiline
+                      rows={2}
+                      maxLength={500}
+                      placeholder="e.g. Lock screen is a golden retriever, or initials written inside."
+                      value={draft.privateDetails}
+                      onChange={e => update('privateDetails', e.target.value)}
+                    />
+                  </div>
+                )}
+
+                <div className="stack-xs">
+                  <span className="ui-field__label">Preferred handover method</span>
+                  <div className="row-xs row-wrap">
+                    {['Email', 'Campus security desk', 'Class representative'].map(opt => {
+                      const active = draft.contactPreference === opt;
+                      return (
+                        <Button
+                          key={opt}
+                          size="sm"
+                          variant={active ? 'primary' : 'secondary'}
+                          onClick={() => update('contactPreference', opt)}
+                        >
+                          {opt}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
 
-            <div className="row-between" style={{ marginTop: 'var(--space-2)' }}>
+            {step === 4 && (
+              <div className="stack-md">
+                <h3>Review &amp; publish</h3>
+                <div
+                  className="stack-sm"
+                  style={{
+                    padding: 'var(--space-4)',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)'
+                  }}
+                >
+                  <div className="row-between">
+                    <Badge variant={draft.type}>{draft.type.toUpperCase()}</Badge>
+                    <button type="button" className="link-inline text-xs" onClick={() => setStep(1)}>
+                      Edit details
+                    </button>
+                  </div>
+                  <strong style={{ fontFamily: 'var(--font-display)', fontSize: '1.15rem' }}>
+                    {draft.title || 'Untitled item'}
+                  </strong>
+                  <p className="text-sm text-muted">{draft.description}</p>
+                  <div className="row-sm row-wrap text-xs text-muted">
+                    <span>{draft.category}</span>
+                    <span>· {draft.color}</span>
+                    {draft.brand && <span>· {draft.brand}</span>}
+                    <span>· {draft.zone}</span>
+                    <span>
+                      · {draft.dateFrom} to {draft.dateTo}
+                    </span>
+                  </div>
+                  <div className="row-between text-xs text-subtle">
+                    <span>{photos.length} photo(s) attached</span>
+                    <button type="button" className="link-inline text-xs" onClick={() => setStep(3)}>
+                      Edit photos
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="row-between" style={{ paddingTop: 'var(--space-2)' }}>
               <Button
                 variant="secondary"
                 disabled={step === 0}
                 onClick={() => setStep(s => Math.max(0, s - 1))}
               >
-                Back
+                <ArrowLeft size={16} /> Back
               </Button>
               {step < STEPS.length - 1 ? (
-                <Button onClick={() => setStep(s => Math.min(STEPS.length - 1, s + 1))}>
-                  Next
+                <Button onClick={handleNext}>
+                  Continue <ArrowRight size={16} />
                 </Button>
               ) : (
-                <Button type="submit" loading={busy}>
+                <Button variant="accent" loading={busy} onClick={handleSubmit}>
                   Publish report
                 </Button>
               )}
             </div>
-          </form>
+          </div>
         </Card>
 
+        {/* Live Matches Side Panel */}
         <Card>
           <div className="stack-md">
             <div className="row-between">
               <div className="row-xs">
-                <Sparkles size={18} color="var(--color-primary)" />
+                <Sparkles size={18} color="var(--brand)" strokeWidth={1.75} />
                 <h3>Possible matches</h3>
               </div>
               <Badge variant={previewLoading ? 'info' : 'neutral'}>
@@ -407,7 +716,7 @@ export default function ReportPage() {
               </Badge>
             </div>
             <p className="text-xs text-muted">
-              Updates live as you describe the item so you can check if it was already reported.
+              Updates automatically as you enter details so you can spot existing reports right away.
             </p>
             {suggestions.length ? (
               <div className="stack-sm">
@@ -416,9 +725,10 @@ export default function ReportPage() {
                     key={m.item._id}
                     className="row-between"
                     style={{
-                      padding: 'var(--space-2) var(--space-3)',
+                      padding: 'var(--space-3)',
                       borderRadius: 'var(--radius-sm)',
-                      background: 'var(--color-surface-muted)'
+                      background: 'var(--surface-2)',
+                      border: '1px solid var(--border)'
                     }}
                   >
                     <div className="stack-xs" style={{ minWidth: 0 }}>
@@ -427,14 +737,18 @@ export default function ReportPage() {
                         {m.item.zone} · {m.item.category}
                       </span>
                     </div>
-                    <Badge variant="primary">{m.score}%</Badge>
+                    <Badge variant="found">{m.score}%</Badge>
                   </div>
                 ))}
               </div>
             ) : (
               <div className="row-xs text-sm text-muted">
-                <HelpCircle size={16} />
-                <span>Fill in title, category, or zone to see live matches.</span>
+                <HelpCircle size={16} strokeWidth={1.75} />
+                <span>
+                  {hasClues
+                    ? 'No matching open reports yet. Publish to get notified when one arrives.'
+                    : 'Enter a title or description on Step 2 to see live matches.'}
+                </span>
               </div>
             )}
           </div>

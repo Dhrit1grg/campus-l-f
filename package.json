@@ -8,6 +8,7 @@
   ],
   "scripts": {
     "dev": "node scripts/dev.js",
+    "dev:preview": "node scripts/dev-preview.js",
     "build": "npm run build --workspace client",
     "seed": "npm run seed --workspace server",
     "start": "npm run start --workspace server",

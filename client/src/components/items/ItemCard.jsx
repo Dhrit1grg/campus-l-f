@@ -1,25 +1,28 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 import { MapPin, Package } from 'lucide-react';
+import { getItemThumb } from '../../utils/itemImages.js';
 import { Badge, Card } from '../ui/index.js';
 
 const COLOR_HEX = {
   Black: '#1E293B',
   White: '#F8FAFC',
-  Blue: '#3B82F6',
-  Red: '#EF4444',
-  Green: '#10B981',
-  Grey: '#64748B',
-  Brown: '#92400E',
-  Yellow: '#F59E0B',
-  Pink: '#EC4899',
-  Silver: '#CBD5E1',
-  Gold: '#D97706',
-  Multicolor: 'linear-gradient(135deg,#F59E0B,#10B981,#3B82F6)'
+  Blue: '#5E747F',
+  Red: '#C2492F',
+  Green: '#1E7A57',
+  Grey: '#8A8475',
+  Brown: '#7C4A2D',
+  Yellow: '#F2A900',
+  Pink: '#D9777F',
+  Silver: '#CFC8B8',
+  Gold: '#B7791F',
+  Multicolor: 'conic-gradient(#C2492F, #F2A900, #1E7A57, #7C4A2D, #1C1B18, #FAF8F4, #C2492F)'
 };
 
 export function ItemCard({ item, action, matchScore, layout = 'grid' }) {
-  const thumb = item.photos?.[0]?.thumbUrl || item.photoUrl;
+  const thumb = getItemThumb(item);
+  const [broken, setBroken] = useState(false);
   const relDate = item.createdAt
     ? formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })
     : '';
@@ -38,25 +41,27 @@ export function ItemCard({ item, action, matchScore, layout = 'grid' }) {
           <div
             style={{
               width: layout === 'list' ? 96 : '100%',
-              height: layout === 'list' ? 84 : 156,
+              height: layout === 'list' ? 84 : 168,
               borderRadius: 'var(--radius-md)',
               overflow: 'hidden',
-              background: 'var(--color-surface-muted)',
+              background: 'var(--surface-2)',
+              border: '1px solid var(--border)',
               display: 'grid',
               placeItems: 'center',
               flexShrink: 0,
               position: 'relative'
             }}
           >
-            {thumb ? (
+            {thumb && !broken ? (
               <img
                 src={thumb}
                 alt={item.title}
                 loading="lazy"
+                onError={() => setBroken(true)}
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
             ) : (
-              <Package size={28} color="var(--color-text-subtle)" />
+              <Package size={28} color="var(--text-3)" />
             )}
             {typeof matchScore === 'number' && (
               <span style={{ position: 'absolute', top: 8, right: 8 }}>
@@ -65,7 +70,7 @@ export function ItemCard({ item, action, matchScore, layout = 'grid' }) {
             )}
           </div>
 
-          <div className="stack-xs" style={{ minWidth: 0 }}>
+          <div className="stack-xs" style={{ flex: 1, minWidth: 0 }}>
             <div className="row-between row-wrap">
               <Badge variant={item.type === 'lost' ? 'lost' : 'found'}>
                 {item.type === 'lost' ? 'Lost' : 'Found'}
@@ -74,6 +79,7 @@ export function ItemCard({ item, action, matchScore, layout = 'grid' }) {
             </div>
             <strong
               style={{
+                fontFamily: 'var(--font-display)',
                 fontSize: 'var(--text-base)',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -84,7 +90,7 @@ export function ItemCard({ item, action, matchScore, layout = 'grid' }) {
             </strong>
             <div className="row-sm row-wrap text-xs text-muted">
               <span className="row-xs">
-                <MapPin size={13} /> {item.zone}
+                <MapPin size={13} strokeWidth={1.75} /> {item.zone}
               </span>
               <span className="row-xs">
                 <span
@@ -93,8 +99,8 @@ export function ItemCard({ item, action, matchScore, layout = 'grid' }) {
                     width: 10,
                     height: 10,
                     borderRadius: 999,
-                    background: COLOR_HEX[item.color] || '#94A3B8',
-                    border: '1px solid var(--color-border-strong)'
+                    background: COLOR_HEX[item.color] || '#8A8475',
+                    border: '1px solid var(--border-strong)'
                   }}
                 />
                 {item.color}

@@ -6,6 +6,7 @@ import { Flag, MapPin, Share2, ShieldAlert, Trash2 } from 'lucide-react';
 import { itemsApi } from '../api/items.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { getItemPhotos } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { ItemCard } from '../components/items/ItemCard.jsx';
 import { ClaimDialog } from '../components/claims/ClaimDialog.jsx';
@@ -72,11 +73,7 @@ export default function ItemDetailPage() {
   }
 
   const isOwner = String(item.reportedBy?._id || item.reportedBy) === String(user?.id);
-  const photos = item.photos?.length
-    ? item.photos
-    : item.photoUrl
-      ? [{ url: item.photoUrl, thumbUrl: item.photoUrl }]
-      : [];
+  const photos = getItemPhotos(item);
 
   async function handleAction(fn, msg) {
     setBusy(true);

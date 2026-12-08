@@ -1,22 +1,30 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
+import { FolderKanban, Plus } from 'lucide-react';
 import { itemsApi } from '../api/items.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { ItemCard } from '../components/items/ItemCard.jsx';
-import { Button, Card, EmptyState, Skeleton } from '../components/ui/index.js';
+import { Button, Card, EmptyState, Skeleton, Tabs } from '../components/ui/index.js';
 
 export default function MyReportsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState('all');
 
   const { data, isLoading } = useQuery({
     queryKey: ['my-items'],
     queryFn: itemsApi.mine
   });
 
-  const items = data?.items || [];
+  const allItems = data?.items || [];
+  const items = allItems.filter(item => {
+    if (tab === 'open') return item.status === 'open';
+    if (tab === 'claimed') return ['claimed', 'verified'].includes(item.status);
+    if (tab === 'closed') return ['returned', 'closed', 'expired'].includes(item.status);
+    return true;
+  });
 
   async function act(id, action, msg) {
     try {
@@ -36,18 +44,38 @@ export default function MyReportsPage() {
         description="Track your lost and found reports, verify claims, and close returned items."
         actions={
           <Link to="/app/report">
-            <Button>
-              <Plus size={16} /> Add report
+            <Button variant="accent">
+              <Plus size={16} strokeWidth={2} /> Add report
             </Button>
           </Link>
         }
+      />
+
+      <Tabs
+        tabs={[
+          { key: 'all', label: `All (${allItems.length})` },
+          {
+            key: 'open',
+            label: `Active (${allItems.filter(i => i.status === 'open').length})`
+          },
+          {
+            key: 'claimed',
+            label: `Claimed (${allItems.filter(i => ['claimed', 'verified'].includes(i.status)).length})`
+          },
+          {
+            key: 'closed',
+            label: `Returned / Closed (${allItems.filter(i => ['returned', 'closed', 'expired'].includes(i.status)).length})`
+          }
+        ]}
+        activeKey={tab}
+        onChange={setTab}
       />
 
       {isLoading && (
         <div className="grid-responsive">
           {[1, 2, 3].map(n => (
             <Card key={n} compact>
-              <Skeleton height={140} />
+              <Skeleton height={160} />
             </Card>
           ))}
         </div>
@@ -55,8 +83,9 @@ export default function MyReportsPage() {
 
       {!isLoading && items.length === 0 && (
         <EmptyState
-          title="You haven’t posted yet"
-          description="Create your first lost or found report in under a minute."
+          icon={<FolderKanban size={22} />}
+          title={tab === 'all' ? 'You haven’t posted yet' : 'Nothing in this tab'}
+          description="Create a lost or found report in under a minute."
           action={
             <Link to="/app/report">
               <Button>Report an item</Button>
@@ -73,10 +102,14 @@ export default function MyReportsPage() {
               item={item}
               action={
                 <div className="row-xs row-wrap">
+                  <Link to={`/app/items/${item._id}`}>
+                    <Button size="sm" variant="secondary">
+                      View
+                    </Button>
+                  </Link>
                   {item.status === 'claimed' && (
                     <Button
                       size="sm"
-                      variant="secondary"
                       onClick={() => act(item._id, 'verify', 'Claim verified.')}
                     >
                       Verify claim

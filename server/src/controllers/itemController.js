@@ -24,6 +24,11 @@ function serializeItem(itemDoc, req) {
 }
 
 export async function previewMatches(req, res) {
+  const title = String(req.body.title || '').trim();
+  const description = String(req.body.description || '').trim();
+  if (title.length < 2 && description.length < 3) {
+    return res.json({ matches: [] });
+  }
   const draft = { ...req.body, dateTo: req.body.dateTo || req.body.dateFrom, status: 'open' };
   const candidates = await Item.find({
     type: draft.type === 'lost' ? 'found' : 'lost',

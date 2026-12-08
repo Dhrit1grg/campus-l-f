@@ -2,6 +2,7 @@ import User from '../models/User.js';
 import Item from '../models/Item.js';
 import { hashPassword, verifyPassword } from '../services/passwords.js';
 import { ApiError } from '../middleware/errorHandler.js';
+import { imageStorage } from '../services/imageService.js';
 import { clearSessionCookies, safeUser } from './authController.js';
 
 export async function updateProfile(req, res) {
@@ -21,6 +22,19 @@ export async function updateProfile(req, res) {
     };
   }
 
+  await user.save();
+  return res.json({ user: safeUser(user) });
+}
+
+export async function uploadAvatar(req, res) {
+  if (!req.file?.buffer) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Choose an image file to upload.');
+  }
+  const user = await User.findById(req.userId).select('+phone');
+  if (!user) throw new ApiError(404, 'USER_NOT_FOUND', 'Account not found.');
+
+  const saved = await imageStorage.saveBuffer(req.file.buffer);
+  user.avatarUrl = saved.thumbUrl || saved.url;
   await user.save();
   return res.json({ user: safeUser(user) });
 }

@@ -17,7 +17,7 @@ export function Button({
       {...props}
     >
       {loading && <span className="ui-spinner" aria-hidden="true" />}
-      <span>{children}</span>
+      {children}
     </button>
   );
 }

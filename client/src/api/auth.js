@@ -10,6 +10,7 @@ export const authApi = {
   forgotPassword: email => apiRequest('/auth/forgot-password', { method: 'POST', body: { email } }),
   resetPassword: payload => apiRequest('/auth/reset-password', { method: 'POST', body: payload }),
   updateProfile: payload => apiRequest('/users/me', { method: 'PATCH', body: payload }),
+  uploadAvatar: formData => apiRequest('/users/me/avatar', { method: 'POST', body: formData }),
   changePassword: payload => apiRequest('/users/me/password', { method: 'POST', body: payload }),
   deleteAccount: () => apiRequest('/users/me', { method: 'DELETE' })
 };

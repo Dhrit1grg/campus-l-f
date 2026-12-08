@@ -1,24 +1,28 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CheckCircle2, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Lock, Moon, ShieldCheck, Sparkles, Sun } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useTheme } from '../context/ThemeContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { Logo } from '../components/ui/Logo.jsx';
 import { Button, Card, Input } from '../components/ui/index.js';
 
 function passwordStrength(password) {
   let score = 0;
   if (password.length >= 8) score += 1;
-  if (/[A-Z]/.test(password)) score += 1;
-  if (/[a-z]/.test(password)) score += 1;
+  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
   if (/[0-9]/.test(password)) score += 1;
   if (/[^A-Za-z0-9]/.test(password)) score += 1;
-  if (score <= 2) return { label: 'Weak', color: 'var(--color-danger)', pct: 35 };
-  if (score <= 3) return { label: 'Fair', color: 'var(--color-warning)', pct: 65 };
-  return { label: 'Strong', color: 'var(--color-success)', pct: 100 };
+
+  if (score <= 1) return { segments: 1, label: 'Weak', color: 'var(--lost)' };
+  if (score === 2) return { segments: 2, label: 'Fair', color: 'var(--brand)' };
+  if (score === 3) return { segments: 3, label: 'Good', color: 'var(--found)' };
+  return { segments: 4, label: 'Strong', color: 'var(--found)' };
 }
 
 export default function AuthPage({ initialMode = 'login' }) {
   const { signIn } = useAuth();
+  const { resolvedTheme, toggleTheme } = useTheme();
   const { toast } = useToast();
   const navigate = useNavigate();
 
@@ -29,6 +33,11 @@ export default function AuthPage({ initialMode = 'login' }) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+    setError('');
+  }, [initialMode]);
 
   const strength = passwordStrength(password);
 
@@ -52,164 +61,218 @@ export default function AuthPage({ initialMode = 'login' }) {
 
   return (
     <main className="auth-split">
-      <section className="auth-hero">
-        <Link to="/" className="row-sm" style={{ fontWeight: 700, fontSize: 'var(--text-lg)' }}>
-          <span
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: 10,
-              background: 'rgba(255,255,255,0.18)',
-              display: 'grid',
-              placeItems: 'center'
-            }}
-          >
-            F
-          </span>
-          <span>Findly Campus</span>
+      {/* Desktop brand panel */}
+      <section
+        className="auth-hero"
+        style={{
+          backgroundImage:
+            'radial-gradient(rgba(243, 240, 233, 0.08) 1px, transparent 1px)',
+          backgroundSize: '24px 24px'
+        }}
+      >
+        <Link to="/" aria-label="Findly Campus home" style={{ color: '#F3F0E9', alignSelf: 'flex-start' }}>
+          <Logo />
         </Link>
 
-        <div className="stack-md" style={{ maxWidth: 460 }}>
-          <span
-            className="text-xs"
-            style={{ fontWeight: 700, letterSpacing: '0.08em', opacity: 0.85 }}
+        <div className="stack-lg" style={{ maxWidth: 440 }}>
+          <div className="stack-md">
+            <div
+              style={{
+                width: 40,
+                height: 4,
+                borderRadius: 999,
+                background: 'var(--brand)'
+              }}
+            />
+            <h1>Every lost thing deserves a way home.</h1>
+            <p style={{ color: '#B9B3A4', fontSize: '1.05rem', lineHeight: 1.6 }}>
+              A calm, verified campus network connecting lost items with their rightful owners
+              through smart matching and security desk oversight.
+            </p>
+          </div>
+
+          <div
+            className="stack-md"
+            style={{
+              padding: 'var(--space-5)',
+              borderRadius: 'var(--radius-lg)',
+              background: 'rgba(243, 240, 233, 0.04)',
+              border: '1px solid rgba(243, 240, 233, 0.12)'
+            }}
           >
-            SMART CAMPUS RECOVERY
-          </span>
-          <h1>
-            Lost it?
-            <br />
-            Let Findly connect the clues.
-          </h1>
-          <p style={{ color: 'rgba(255,255,255,0.86)' }}>
-            Report a lost or found item in under a minute and get ranked matches based on campus
-            zones, dates, and identifying clues.
-          </p>
-          <div className="row-md row-wrap text-sm" style={{ color: 'rgba(255,255,255,0.9)' }}>
-            <span className="row-xs">
-              <CheckCircle2 size={16} /> Campus zones
-            </span>
-            <span className="row-xs">
-              <CheckCircle2 size={16} /> Ranked matches
-            </span>
-            <span className="row-xs">
-              <CheckCircle2 size={16} /> Proof of ownership
-            </span>
+            <div className="row-md">
+              <span
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  background: 'rgba(242, 169, 0, 0.14)',
+                  color: 'var(--brand)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Sparkles size={18} strokeWidth={1.75} />
+              </span>
+              <div className="stack-xs">
+                <strong className="text-sm" style={{ color: '#F3F0E9' }}>
+                  Automatic zone matching
+                </strong>
+                <span className="text-xs" style={{ color: '#B9B3A4' }}>
+                  Scores clues across campus buildings and date windows.
+                </span>
+              </div>
+            </div>
+
+            <div className="row-md">
+              <span
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  background: 'rgba(76, 195, 143, 0.14)',
+                  color: '#4CC38F',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Lock size={18} strokeWidth={1.75} />
+              </span>
+              <div className="stack-xs">
+                <strong className="text-sm" style={{ color: '#F3F0E9' }}>
+                  Proof-of-ownership checks
+                </strong>
+                <span className="text-xs" style={{ color: '#B9B3A4' }}>
+                  Hidden details ensure items only return to their true owners.
+                </span>
+              </div>
+            </div>
+
+            <div className="row-md">
+              <span
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 10,
+                  background: 'rgba(242, 169, 0, 0.14)',
+                  color: 'var(--brand)',
+                  display: 'grid',
+                  placeItems: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <ShieldCheck size={18} strokeWidth={1.75} />
+              </span>
+              <div className="stack-xs">
+                <strong className="text-sm" style={{ color: '#F3F0E9' }}>
+                  Logged handover codes
+                </strong>
+                <span className="text-xs" style={{ color: '#B9B3A4' }}>
+                  One-time 6-digit verification at pickup or campus security.
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <span className="text-xs" style={{ opacity: 0.7 }}>
-          Trusted by students, staff, and campus security.
+        <span className="text-xs" style={{ color: '#8A8475' }}>
+          Findly Campus · University Lost &amp; Found Registry
         </span>
       </section>
 
-      <section className="auth-form-pane">
-        <div className="auth-form-card">
-          <Card>
-            <div className="stack-md">
-              <div className="stack-xs">
-                <span
-                  className="text-xs"
-                  style={{ fontWeight: 700, letterSpacing: '0.06em', color: 'var(--color-primary)' }}
+      {/* Form side */}
+      <div className="stack-md" style={{ minHeight: '100vh' }}>
+        <div className="auth-mobile-header">
+          <Link to="/" aria-label="Findly Campus home">
+            <Logo size="sm" />
+          </Link>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
+          >
+            {resolvedTheme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          </Button>
+        </div>
+
+        <section className="auth-form-pane" style={{ flex: 1 }}>
+          <div className="auth-form-card stack-md">
+            <div className="row-between">
+              <Link to="/" className="row-xs text-sm text-muted">
+                <ArrowLeft size={16} strokeWidth={1.75} /> Back to home
+              </Link>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={toggleTheme}
+                aria-label={`Switch to ${resolvedTheme === 'dark' ? 'light' : 'dark'} theme`}
+              >
+                {resolvedTheme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+              </Button>
+            </div>
+
+            <Card style={{ padding: 'var(--space-8)', boxShadow: 'var(--shadow-2)' }}>
+              <div className="stack-lg">
+                {/* Mode switcher */}
+                <div
+                  role="tablist"
+                  aria-label="Account mode"
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: 4,
+                    padding: 4,
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--surface-2)',
+                    border: '1px solid var(--border)'
+                  }}
                 >
-                  {mode === 'register' ? 'CREATE ACCOUNT' : 'WELCOME BACK'}
-                </span>
-                <h2>{mode === 'register' ? 'Join Findly Campus' : 'Sign in to Findly'}</h2>
-                <p className="text-sm text-muted">
-                  {mode === 'register'
-                    ? 'Use your campus email so reports stay trusted.'
-                    : 'See your reports, claims, and possible matches.'}
-                </p>
-              </div>
-
-              <form className="stack-md" onSubmit={handleSubmit}>
-                {mode === 'register' && (
-                  <Input
-                    label="Full name"
-                    placeholder="Riya Sharma"
-                    value={name}
-                    onChange={e => setName(e.target.value)}
-                    minLength={2}
-                    maxLength={80}
-                    required
-                  />
-                )}
-
-                <Input
-                  label="College email"
-                  type="email"
-                  placeholder="you@campus.edu"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  required
-                />
-
-                <div className="stack-xs">
-                  <div style={{ position: 'relative' }}>
-                    <Input
-                      label="Password"
-                      type={showPassword ? 'text' : 'password'}
-                      placeholder="8+ characters"
-                      value={password}
-                      onChange={e => setPassword(e.target.value)}
-                      minLength={8}
-                      required
-                    />
-                    <button
-                      type="button"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      onClick={() => setShowPassword(s => !s)}
-                      style={{
-                        position: 'absolute',
-                        right: 10,
-                        top: 34,
-                        background: 'none',
-                        border: 'none',
-                        padding: 6,
-                        color: 'var(--color-text-subtle)'
-                      }}
-                    >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-
-                  {mode === 'register' && password.length > 0 && (
-                    <div className="stack-xs">
-                      <div
+                  {[
+                    { key: 'login', label: 'Sign in' },
+                    { key: 'register', label: 'Create account' }
+                  ].map(tab => {
+                    const active = mode === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => {
+                          setMode(tab.key);
+                          setError('');
+                        }}
                         style={{
-                          height: 4,
-                          borderRadius: 999,
-                          background: 'var(--color-border)',
-                          overflow: 'hidden'
+                          minHeight: 38,
+                          border: 'none',
+                          borderRadius: 6,
+                          fontWeight: 600,
+                          fontSize: 'var(--text-sm)',
+                          background: active ? 'var(--surface)' : 'transparent',
+                          color: active ? 'var(--text)' : 'var(--text-2)',
+                          boxShadow: active ? 'var(--shadow-1)' : 'none',
+                          transition: 'all 150ms ease'
                         }}
                       >
-                        <div
-                          style={{
-                            width: `${strength.pct}%`,
-                            height: '100%',
-                            background: strength.color,
-                            transition: 'width 150ms ease'
-                          }}
-                        />
-                      </div>
-                      <span className="text-xs text-muted">
-                        Strength: <strong>{strength.label}</strong> (upper, lower, and a number)
-                      </span>
-                    </div>
-                  )}
+                        {tab.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {mode === 'login' && (
-                  <div style={{ textAlign: 'right' }}>
-                    <Link
-                      to="/forgot-password"
-                      className="text-xs"
-                      style={{ color: 'var(--color-primary)', fontWeight: 600 }}
-                    >
-                      Forgot password?
-                    </Link>
-                  </div>
-                )}
+                <div className="stack-xs">
+                  <h2 style={{ fontSize: '1.625rem' }}>
+                    {mode === 'register' ? 'Create your account' : 'Welcome back'}
+                  </h2>
+                  <p className="text-sm text-muted">
+                    {mode === 'register'
+                      ? 'Register with your campus email to report and claim items.'
+                      : 'Sign in to view your reports, matches, and active claims.'}
+                  </p>
+                </div>
 
                 {error && (
                   <div className="alert alert--error" role="alert">
@@ -217,40 +280,120 @@ export default function AuthPage({ initialMode = 'login' }) {
                   </div>
                 )}
 
-                <Button type="submit" fullWidth loading={busy}>
-                  {mode === 'register' ? 'Create account' : 'Continue'}
-                </Button>
-              </form>
+                <form className="stack-md" onSubmit={handleSubmit}>
+                  {mode === 'register' && (
+                    <Input
+                      label="Full name"
+                      placeholder="Riya Sharma"
+                      value={name}
+                      onChange={e => setName(e.target.value)}
+                      minLength={2}
+                      maxLength={80}
+                      autoComplete="name"
+                      required
+                    />
+                  )}
 
-              <p className="text-sm text-muted" style={{ textAlign: 'center' }}>
-                {mode === 'register' ? 'Already have an account? ' : 'New to Findly? '}
-                <button
-                  type="button"
-                  className="link-inline"
-                  onClick={() => {
-                    setMode(mode === 'register' ? 'login' : 'register');
-                    setError('');
-                  }}
-                >
-                  {mode === 'register' ? 'Sign in' : 'Create an account'}
-                </button>
-              </p>
+                  <Input
+                    label="Campus email"
+                    type="email"
+                    placeholder="you@campus.edu"
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    autoComplete="email"
+                    required
+                  />
 
-              <div
-                style={{
-                  padding: 'var(--space-3)',
-                  borderRadius: 'var(--radius-sm)',
-                  background: 'var(--color-surface-muted)',
-                  fontSize: 'var(--text-xs)'
-                }}
-              >
-                <strong>Demo account:</strong>{' '}
-                <span className="text-muted">demo@campus.edu · Demo@123 (after npm run seed)</span>
+                  <div className="stack-xs">
+                    <div style={{ position: 'relative' }}>
+                      <Input
+                        label="Password"
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder="At least 8 characters"
+                        value={password}
+                        onChange={e => setPassword(e.target.value)}
+                        minLength={8}
+                        autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                        required
+                      />
+                      <button
+                        type="button"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        onClick={() => setShowPassword(s => !s)}
+                        style={{
+                          position: 'absolute',
+                          right: 8,
+                          top: 32,
+                          background: 'none',
+                          border: 'none',
+                          padding: 8,
+                          color: 'var(--text-3)'
+                        }}
+                      >
+                        {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
+
+                    {mode === 'register' && password.length > 0 && (
+                      <div className="stack-xs" style={{ marginTop: 4 }}>
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(4, 1fr)',
+                            gap: 4
+                          }}
+                        >
+                          {[1, 2, 3, 4].map(seg => (
+                            <span
+                              key={seg}
+                              style={{
+                                height: 4,
+                                borderRadius: 999,
+                                background:
+                                  seg <= strength.segments ? strength.color : 'var(--border)'
+                              }}
+                            />
+                          ))}
+                        </div>
+                        <span className="text-xs text-muted">
+                          Strength: <strong>{strength.label}</strong> · Include upper, lower, and a
+                          number
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {mode === 'login' && (
+                    <div style={{ textAlign: 'right' }}>
+                      <Link to="/forgot-password" className="inline-link text-xs">
+                        Forgot password?
+                      </Link>
+                    </div>
+                  )}
+
+                  <Button type="submit" fullWidth size="lg" loading={busy}>
+                    {mode === 'register' ? 'Create account' : 'Sign in'}
+                  </Button>
+                </form>
+
+                <p className="text-sm text-muted" style={{ textAlign: 'center' }}>
+                  {mode === 'register' ? 'Already have an account? ' : 'New to Findly Campus? '}
+                  <button
+                    type="button"
+                    className="link-inline"
+                    onClick={() => {
+                      setMode(mode === 'register' ? 'login' : 'register');
+                      setError('');
+                    }}
+                  >
+                    {mode === 'register' ? 'Sign in' : 'Create an account'}
+                  </button>
+                </p>
               </div>
-            </div>
-          </Card>
-        </div>
-      </section>
+            </Card>
+          </div>
+        </section>
+      </div>
     </main>
   );
 }

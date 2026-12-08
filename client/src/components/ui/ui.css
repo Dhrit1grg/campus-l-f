@@ -19,16 +19,19 @@
 .ui-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .ui-btn:active:not(:disabled) { transform: translateY(1px); }
 
-.ui-btn--primary { background: var(--color-primary); color: #fff; }
-.ui-btn--primary:hover:not(:disabled) { background: var(--color-primary-hover); }
+.ui-btn--primary { background: var(--ink); color: var(--bg); }
+.ui-btn--primary:hover:not(:disabled) { background: var(--ink-hover); transform: translateY(-1px); box-shadow: var(--shadow-1); }
 
-.ui-btn--secondary { background: var(--color-surface); color: var(--color-text); border-color: var(--color-border); }
-.ui-btn--secondary:hover:not(:disabled) { background: var(--color-surface-muted); }
+.ui-btn--accent { background: var(--brand); color: #1c1b18; }
+.ui-btn--accent:hover:not(:disabled) { filter: brightness(0.96); transform: translateY(-1px); box-shadow: var(--shadow-1); }
 
-.ui-btn--ghost { background: transparent; color: var(--color-text-muted); }
-.ui-btn--ghost:hover:not(:disabled) { background: var(--color-surface-muted); color: var(--color-text); }
+.ui-btn--secondary { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+.ui-btn--secondary:hover:not(:disabled) { background: var(--surface-2); }
 
-.ui-btn--danger { background: var(--color-danger); color: #fff; }
+.ui-btn--ghost { background: transparent; color: var(--text-2); }
+.ui-btn--ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
+
+.ui-btn--danger { background: var(--danger); color: var(--bg); }
 .ui-btn--danger:hover:not(:disabled) { filter: brightness(0.92); }
 
 .ui-spinner {
@@ -242,7 +245,7 @@
   border: 1px solid var(--color-border-strong); background: var(--color-surface);
 }
 .ui-step--active { color: var(--color-text); font-weight: 600; }
-.ui-step--active .ui-step__dot { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.ui-step--active .ui-step__dot { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .ui-step--done .ui-step__dot { background: var(--color-success); border-color: var(--color-success); color: #fff; }
 .ui-step__line { flex: 1; min-width: 16px; height: 2px; background: var(--color-border); }
 

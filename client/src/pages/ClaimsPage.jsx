@@ -2,10 +2,19 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
-import { FileCheck2 } from 'lucide-react';
+import { ArrowRight, FileCheck2 } from 'lucide-react';
 import { claimsApi } from '../api/claims.js';
+import { getItemThumb } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
-import { Badge, Button, Card, EmptyState, Skeleton, Tabs } from '../components/ui/index.js';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Skeleton,
+  Tabs
+} from '../components/ui/index.js';
 
 const STATUS_BADGE = {
   pending: 'warning',
@@ -31,7 +40,7 @@ export default function ClaimsPage() {
       <PageHeader
         eyebrow="CLAIMS & HANDOVERS"
         title="Claims"
-        description="Track your ownership claims and review incoming claims on items you found."
+        description="Review ownership proof, message finders or claimants, and complete handovers."
       />
 
       <Tabs
@@ -46,8 +55,8 @@ export default function ClaimsPage() {
       {isLoading && (
         <div className="stack-md">
           {[1, 2, 3].map(n => (
-            <Card key={n}>
-              <Skeleton height={80} />
+            <Card key={n} compact>
+              <Skeleton height={84} />
             </Card>
           ))}
         </div>
@@ -57,7 +66,7 @@ export default function ClaimsPage() {
         <EmptyState
           icon={<FileCheck2 size={22} />}
           title={role === 'claimant' ? 'No claims submitted yet' : 'No claims on your items yet'}
-          description="When someone claims a found item, proof review and chat happen here."
+          description="When someone claims a found item, proof review and handover chat happen here."
           action={
             <Link to="/app/browse">
               <Button variant="secondary">Browse found items</Button>
@@ -68,29 +77,59 @@ export default function ClaimsPage() {
 
       {!isLoading && claims.length > 0 && (
         <div className="stack-sm">
-          {claims.map(claim => (
-            <Link key={claim._id} to={`/app/claims/${claim._id}`}>
-              <Card compact interactive>
-                <div className="row-between row-wrap">
-                  <div className="stack-xs">
-                    <div className="row-sm">
-                      <strong>{claim.item?.title || 'Item'}</strong>
-                      <Badge variant={STATUS_BADGE[claim.status] || 'neutral'}>
-                        {claim.status.replace('_', ' ')}
-                      </Badge>
+          {claims.map(claim => {
+            const otherPerson =
+              role === 'claimant'
+                ? claim.item?.reportedBy?.name || 'Finder'
+                : claim.claimant?.name || 'Claimant';
+            return (
+              <Link key={claim._id} to={`/app/claims/${claim._id}`}>
+                <Card compact interactive>
+                  <div className="row-between row-wrap">
+                    <div className="row-md" style={{ flex: 1, minWidth: 220 }}>
+                      <img
+                        src={getItemThumb(claim.item)}
+                        alt={claim.item?.title || 'Item'}
+                        style={{
+                          width: 72,
+                          height: 60,
+                          borderRadius: 'var(--radius-sm)',
+                          objectFit: 'cover',
+                          border: '1px solid var(--border)',
+                          flexShrink: 0
+                        }}
+                      />
+                      <div className="stack-xs" style={{ minWidth: 0, flex: 1 }}>
+                        <div className="row-sm row-wrap">
+                          <strong style={{ fontFamily: 'var(--font-display)' }}>
+                            {claim.item?.title || 'Item'}
+                          </strong>
+                          <Badge variant={STATUS_BADGE[claim.status] || 'neutral'}>
+                            {claim.status.replace('_', ' ')}
+                          </Badge>
+                        </div>
+                        <div className="row-sm row-wrap text-xs text-muted">
+                          <span className="row-xs">
+                            <Avatar name={otherPerson} size="sm" />
+                            <span>
+                              {role === 'claimant' ? 'Finder' : 'Claimant'}: {otherPerson}
+                            </span>
+                          </span>
+                          <span>· {claim.proofAnswers?.length || 0} proof answers</span>
+                          <span>
+                            · {formatDistanceToNow(new Date(claim.createdAt), { addSuffix: true })}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <span className="text-xs text-muted">
-                      Claimant: {claim.claimant?.name || 'Student'} ·{' '}
-                      {formatDistanceToNow(new Date(claim.createdAt), { addSuffix: true })}
-                    </span>
+                    <Button variant="secondary" size="sm">
+                      Open <ArrowRight size={14} />
+                    </Button>
                   </div>
-                  <Button variant="secondary" size="sm">
-                    Open claim
-                  </Button>
-                </div>
-              </Card>
-            </Link>
-          ))}
+                </Card>
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>

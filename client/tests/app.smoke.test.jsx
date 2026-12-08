@@ -28,7 +28,7 @@ describe('Client component tests', () => {
   it('renders the Landing page', () => {
     renderWithProviders(<LandingPage />);
     expect(
-      screen.getByRole('heading', { name: /turn lost-item reports into ranked/i })
+      screen.getByRole('heading', { name: /lost something\? let's find it\./i })
     ).toBeInTheDocument();
   });
 
@@ -46,7 +46,7 @@ describe('Client component tests', () => {
     );
 
     expect(
-      screen.getByRole('heading', { level: 2, name: /sign in to findly/i })
+      screen.getByRole('heading', { level: 2, name: /welcome back/i })
     ).toBeInTheDocument();
     vi.restoreAllMocks();
   });
@@ -54,7 +54,7 @@ describe('Client component tests', () => {
   it('renders the /dev/ui design system showcase', () => {
     renderWithProviders(<DevUiPage />);
     expect(screen.getByRole('heading', { name: /findly design system/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /primary/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /typography specimen/i })).toBeInTheDocument();
   });
 
   it('renders the 4-step ReportPage wizard', () => {
