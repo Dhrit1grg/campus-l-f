@@ -7,10 +7,10 @@ import Item from '../models/Item.js';
 await mongoose.connect(process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/findly_campus');
 const email = 'demo@campus.edu';
 let demo = await User.findOne({ email });
-if (!demo) demo = await User.create({ name: 'Demo Student', email, passwordHash: await hashPassword('Demo@123') });
+if (!demo) demo = await User.create({ name: 'Demo Student', email, passwordHash: await hashPassword('Demo@123'), emailVerified: true });
 if (!(await Item.exists({ title: 'Black laptop backpack with club sticker' }))) {
-  const other = await User.findOne({ email: 'riya@campus.edu' }) || await User.create({ name: 'Riya', email: 'riya@campus.edu', passwordHash: await hashPassword('Campus@123') });
-  const kabir = await User.findOne({ email: 'kabir@campus.edu' }) || await User.create({ name: 'Kabir', email: 'kabir@campus.edu', passwordHash: await hashPassword('Campus@123') });
+  const other = await User.findOne({ email: 'riya@campus.edu' }) || await User.create({ name: 'Riya', email: 'riya@campus.edu', passwordHash: await hashPassword('Campus@123'), emailVerified: true });
+  const kabir = await User.findOne({ email: 'kabir@campus.edu' }) || await User.create({ name: 'Kabir', email: 'kabir@campus.edu', passwordHash: await hashPassword('Campus@123'), emailVerified: true });
   await Item.insertMany([
     { type: 'lost', category: 'Bag', color: 'Black', zone: 'Library', dateFrom: '2026-08-18', dateTo: '2026-08-19', title: 'Black laptop backpack with club sticker', description: 'HP laptop backpack, blue bottle and coding club sticker on the front pocket.', reportedBy: demo._id },
     { type: 'found', category: 'Bag', color: 'Black', zone: 'Academic Block', dateFrom: '2026-08-19', dateTo: '2026-08-19', title: 'Black backpack found near Lab 2', description: 'Black laptop backpack with HP logo, blue bottle and coding club sticker.', reportedBy: other._id },

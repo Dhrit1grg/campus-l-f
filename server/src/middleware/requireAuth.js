@@ -12,6 +12,7 @@ export function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, env.JWT_SECRET);
     req.userId = payload.sub;
+    req.userRole = payload.role || 'user';
     return next();
   } catch {
     res.clearCookie('findly_token', {

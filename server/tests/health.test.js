@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -7,6 +7,7 @@ process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-only-jwt-secret-key-at-least-32-chars';
 
 const { default: app } = await import('../src/app.js');
+const { clearTestOutbox, getTestOutbox } = await import('../src/services/mailer.js');
 
 let mongod;
 
@@ -19,6 +20,15 @@ afterAll(async () => {
   await mongoose.disconnect();
   if (mongod) await mongod.stop();
 });
+
+beforeEach(() => {
+  clearTestOutbox();
+});
+
+function extractToken(text) {
+  const match = String(text).match(/token=([^\s&]+)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
 
 describe('API foundation smoke tests', () => {
   it('returns 200 on GET /api/health', async () => {
@@ -38,7 +48,7 @@ describe('API foundation smoke tests', () => {
     });
   });
 
-  it('registers, logs in, and runs the item claim lifecycle', async () => {
+  it('registers, verifies email, and runs the item claim lifecycle', async () => {
     const finder = request.agent(app);
     const owner = request.agent(app);
 
@@ -48,6 +58,8 @@ describe('API foundation smoke tests', () => {
       password: 'Password1'
     });
     expect(regFinder.status).toBe(201);
+    const finderToken = extractToken(getTestOutbox().at(-1).text);
+    await finder.post('/api/auth/verify-email').send({ token: finderToken });
 
     const regOwner = await owner.post('/api/auth/register').send({
       name: 'Owner Student',
@@ -55,6 +67,8 @@ describe('API foundation smoke tests', () => {
       password: 'Password1'
     });
     expect(regOwner.status).toBe(201);
+    const ownerToken = extractToken(getTestOutbox().at(-1).text);
+    await owner.post('/api/auth/verify-email').send({ token: ownerToken });
 
     const created = await finder.post('/api/items').send({
       type: 'found',

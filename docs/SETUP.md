@@ -27,12 +27,6 @@
    - Web app: `http://localhost:5173`
    - API health: `http://localhost:4000/api/health`
 
-## Docker Compose
-Run MongoDB, the API server, and the Vite client together:
-```bash
-docker compose up
-```
-
 ## Available Scripts
 - `npm run dev` — Run client and server concurrently.
 - `npm run lint` — Run ESLint across the workspace.

@@ -5,11 +5,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../src/context/AuthContext.jsx';
 import { ThemeProvider } from '../src/context/ThemeContext.jsx';
 import { ToastProvider } from '../src/context/ToastContext.jsx';
-import AuthScreen from '../src/components/AuthScreen.jsx';
+import AuthPage from '../src/pages/AuthPage.jsx';
+import LandingPage from '../src/pages/LandingPage.jsx';
 import DevUiPage from '../src/pages/DevUiPage.jsx';
 
-describe('Client Phase 2 smoke tests', () => {
-  it('renders the sign-in screen', async () => {
+describe('Client Phase 2 & 3 smoke tests', () => {
+  it('renders the Landing page', () => {
+    render(
+      <MemoryRouter>
+        <LandingPage />
+      </MemoryRouter>
+    );
+    expect(
+      screen.getByRole('heading', { name: /turn lost-item reports into ranked/i })
+    ).toBeInTheDocument();
+  });
+
+  it('renders the AuthPage sign-in screen', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: false,
       status: 401,
@@ -17,9 +29,15 @@ describe('Client Phase 2 smoke tests', () => {
     });
 
     render(
-      <AuthProvider>
-        <AuthScreen />
-      </AuthProvider>
+      <MemoryRouter>
+        <ThemeProvider>
+          <ToastProvider>
+            <AuthProvider>
+              <AuthPage />
+            </AuthProvider>
+          </ToastProvider>
+        </ThemeProvider>
+      </MemoryRouter>
     );
 
     expect(

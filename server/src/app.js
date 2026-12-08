@@ -14,6 +14,7 @@ import { apiLimiter } from './middleware/rateLimit.js';
 import { mongoSanitize } from './middleware/sanitize.js';
 import { uploadDir } from './middleware/upload.js';
 import authRoutes from './routes/auth.js';
+import userRoutes from './routes/users.js';
 import itemRoutes from './routes/items.js';
 
 const app = express();
@@ -56,6 +57,7 @@ app.use('/uploads', express.static(uploadDir, { fallthrough: false, maxAge: '1d'
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api', apiLimiter);
 app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
 app.use('/api/items', itemRoutes);
 app.use('/api', notFound);
 

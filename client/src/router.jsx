@@ -4,9 +4,14 @@ import { useAuth } from './context/AuthContext.jsx';
 import { ItemsProvider } from './context/ItemsContext.jsx';
 import { AppShell } from './components/layout/AppShell.jsx';
 import { Skeleton } from './components/ui/index.js';
-import AuthScreen from './components/AuthScreen.jsx';
 import Dashboard from './components/Dashboard.jsx';
 
+const LandingPage = lazy(() => import('./pages/LandingPage.jsx'));
+const AuthPage = lazy(() => import('./pages/AuthPage.jsx'));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage.jsx'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage.jsx'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage.jsx'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage.jsx'));
 const DevUiPage = lazy(() => import('./pages/DevUiPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
@@ -22,36 +27,58 @@ function PageFallback() {
 export function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <PageFallback />;
-  if (!user) return <Navigate to="/" replace />;
+  if (!user) return <Navigate to="/login" replace />;
   return children;
 }
 
 export function RoleRoute({ roles = [], children }) {
   const { user, loading } = useAuth();
   if (loading) return <PageFallback />;
-  if (!user) return <Navigate to="/" replace />;
+  if (!user) return <Navigate to="/login" replace />;
   if (roles.length && !roles.includes(user.role || 'user')) {
     return <Navigate to="/app" replace />;
   }
   return children;
 }
 
-function HomeGate() {
+function PublicHome() {
   const { user, loading } = useAuth();
   if (loading) return <PageFallback />;
-  if (!user) return <AuthScreen />;
-  return (
-    <ItemsProvider>
-      <Dashboard />
-    </ItemsProvider>
-  );
+  if (user) return <Navigate to="/app" replace />;
+  return <LandingPage />;
+}
+
+function GuestOnly({ children }) {
+  const { user, loading } = useAuth();
+  if (loading) return <PageFallback />;
+  if (user) return <Navigate to="/app" replace />;
+  return children;
 }
 
 export function AppRoutes() {
   return (
     <Suspense fallback={<PageFallback />}>
       <Routes>
-        <Route path="/" element={<HomeGate />} />
+        <Route path="/" element={<PublicHome />} />
+        <Route
+          path="/login"
+          element={
+            <GuestOnly>
+              <AuthPage initialMode="login" />
+            </GuestOnly>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <GuestOnly>
+              <AuthPage initialMode="register" />
+            </GuestOnly>
+          }
+        />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/dev/ui" element={<DevUiPage />} />
         <Route
           path="/app"
@@ -69,6 +96,8 @@ export function AppRoutes() {
               </ItemsProvider>
             }
           />
+          <Route path="profile" element={<ProfilePage />} />
+          <Route path="settings" element={<ProfilePage />} />
           <Route
             path="*"
             element={
