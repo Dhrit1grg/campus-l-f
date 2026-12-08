@@ -21,6 +21,12 @@ export function useSocket() {
       }
     });
 
+    socket.on('claim:message', payload => {
+      if (payload?.claimId) {
+        queryClient.invalidateQueries({ queryKey: ['claim-messages', payload.claimId] });
+      }
+    });
+
     return () => {
       socket.disconnect();
     };

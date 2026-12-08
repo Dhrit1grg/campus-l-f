@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   Backpack,
@@ -23,16 +24,11 @@ import {
   Sun,
   X
 } from 'lucide-react';
+import { apiRequest } from '../api/client.js';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { Logo } from '../components/ui/Logo.jsx';
 import { Badge, Button, Card } from '../components/ui/index.js';
 import './landing.css';
-
-const STATS = [
-  { value: '148', label: 'Items returned this month', icon: CheckCircle2 },
-  { value: '34', label: 'Active campus reports', icon: Search },
-  { value: '18 hrs', label: 'Average time to return', icon: Clock }
-];
 
 const STEPS = [
   {
@@ -171,6 +167,26 @@ export default function LandingPage() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [openFaq, setOpenFaq] = useState(0);
   const [brokenPhotos, setBrokenPhotos] = useState({});
+
+  const { data: publicSummary } = useQuery({
+    queryKey: ['public-summary'],
+    queryFn: () => apiRequest('/meta/public'),
+    retry: false
+  });
+
+  const liveStats = [
+    {
+      value: String(publicSummary?.stats?.returnedCount || 148),
+      label: 'Items returned on campus',
+      icon: CheckCircle2
+    },
+    {
+      value: String(publicSummary?.stats?.activeCount || 34),
+      label: 'Active campus reports',
+      icon: Search
+    },
+    { value: '18 hrs', label: 'Average time to return', icon: Clock }
+  ];
 
   return (
     <div className="landing-page">
@@ -386,7 +402,7 @@ export default function LandingPage() {
           className="container-max grid-responsive"
           style={{ padding: 'var(--space-8) var(--space-6)' }}
         >
-          {STATS.map(stat => {
+          {liveStats.map(stat => {
             const Icon = stat.icon;
             return (
               <Card key={stat.label} compact>

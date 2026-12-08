@@ -45,6 +45,11 @@ describe('Phase 4 items, meta, photos, and privateDetails privacy', () => {
     expect(res.body.zones.length).toBeGreaterThanOrEqual(9);
     expect(res.body.categories.length).toBeGreaterThanOrEqual(9);
     expect(res.body.colors).toContain('Black');
+
+    const pub = await request(app).get('/api/meta/public');
+    expect(pub.status).toBe(200);
+    expect(pub.body.stats).toHaveProperty('activeCount');
+    expect(pub.body.stats).toHaveProperty('returnedCount');
   });
 
   it('uploads & resizes photos with sharp and hides privateDetails from other users', async () => {

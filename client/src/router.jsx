@@ -16,6 +16,7 @@ const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage.jsx'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage.jsx'));
 const ReportPage = lazy(() => import('./pages/ReportPage.jsx'));
 const BrowsePage = lazy(() => import('./pages/BrowsePage.jsx'));
+const CampusMapPage = lazy(() => import('./pages/CampusMapPage.jsx'));
 const ItemDetailPage = lazy(() => import('./pages/ItemDetailPage.jsx'));
 const MyReportsPage = lazy(() => import('./pages/MyReportsPage.jsx'));
 const MatchesPage = lazy(() => import('./pages/MatchesPage.jsx'));
@@ -101,6 +102,7 @@ export function AppRoutes() {
           <Route index element={<HomePage />} />
           <Route path="report" element={<ReportPage />} />
           <Route path="browse" element={<BrowsePage />} />
+          <Route path="map" element={<CampusMapPage />} />
           <Route path="matches" element={<MatchesPage />} />
           <Route path="claims" element={<ClaimsPage />} />
           <Route path="claims/:id" element={<ClaimDetailPage />} />

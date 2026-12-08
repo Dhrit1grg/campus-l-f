@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, KeyRound, Send, ShieldAlert } from 'lucide-react';
+import { Check, CheckCircle2, Copy, KeyRound, Send, ShieldAlert } from 'lucide-react';
 import { claimsApi } from '../api/claims.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -17,6 +17,7 @@ export default function ClaimDetailPage() {
   const [rejectReason, setRejectReason] = useState('');
   const [handoverCode, setHandoverCode] = useState('');
   const [messageBody, setMessageBody] = useState('');
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const { data, isLoading, isError, error } = useQuery({
@@ -176,17 +177,54 @@ export default function ClaimDetailPage() {
                 style={{
                   padding: 'var(--space-4)',
                   borderRadius: 'var(--radius-md)',
-                  background: 'var(--color-success-bg)',
-                  color: 'var(--color-success-fg)'
+                  background: 'var(--brand-tint)',
+                  border: '1px solid var(--brand)'
                 }}
+                className="stack-sm"
               >
-                <div className="row-xs text-xs" style={{ fontWeight: 700 }}>
-                  <KeyRound size={15} /> YOUR 6-DIGIT HANDOVER CODE
+                <div className="row-between">
+                  <span className="row-xs text-xs" style={{ fontWeight: 700 }}>
+                    <KeyRound size={15} /> YOUR 6-DIGIT HANDOVER CODE
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(claim.handoverCode).catch(() => {});
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    }}
+                  >
+                    {copied ? <Check size={14} /> : <Copy size={14} />}
+                    {copied ? 'Copied' : 'Copy'}
+                  </Button>
                 </div>
-                <div style={{ fontSize: '2rem', fontWeight: 700, letterSpacing: '0.18em' }}>
-                  {claim.handoverCode}
+                <div className="row-xs" style={{ gap: 6 }}>
+                  {String(claim.handoverCode)
+                    .split('')
+                    .map((digit, idx) => (
+                      <span
+                        key={idx}
+                        style={{
+                          width: 38,
+                          height: 44,
+                          borderRadius: 8,
+                          background: 'var(--surface)',
+                          border: '1px solid var(--border-strong)',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontFamily: 'var(--font-mono)',
+                          fontSize: '1.25rem',
+                          fontWeight: 700
+                        }}
+                      >
+                        {digit}
+                      </span>
+                    ))}
                 </div>
-                <span className="text-xs">Show this code to the finder or security desk at pickup.</span>
+                <span className="text-xs text-muted">
+                  Show this code to the finder or security desk at pickup.
+                </span>
               </div>
             )}
 

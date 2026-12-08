@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, Shield } from 'lucide-react';
+import { CheckCircle2, Download, KeyRound, Package, Shield } from 'lucide-react';
 import { securityApi } from '../api/admin.js';
+import { getItemThumb } from '../utils/itemImages.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { Badge, Button, Card, Input, Modal, Skeleton } from '../components/ui/index.js';
@@ -22,6 +23,8 @@ export default function SecurityPage() {
 
   const items = data?.items || [];
   const claims = data?.claims || [];
+  const inCustodyCount = items.filter(i => i.custody?.state === 'at_security_desk').length;
+  const approvedClaims = claims.filter(c => c.status === 'approved');
 
   async function handleReceive(e) {
     e.preventDefault();
@@ -61,6 +64,41 @@ export default function SecurityPage() {
         }
       />
 
+      <div className="grid-responsive">
+        {[
+          { label: 'Items in custody', value: inCustodyCount, icon: Shield, bg: 'var(--found-tint)' },
+          { label: 'Awaiting handover', value: approvedClaims.length, icon: KeyRound, bg: 'var(--brand-tint)' },
+          { label: 'Total active queue', value: items.length, icon: Package, bg: 'var(--surface-2)' }
+        ].map(stat => {
+          const Icon = stat.icon;
+          return (
+            <Card key={stat.label} compact>
+              <div className="row-md">
+                <span
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 10,
+                    background: stat.bg,
+                    display: 'grid',
+                    placeItems: 'center',
+                    flexShrink: 0
+                  }}
+                >
+                  <Icon size={18} strokeWidth={1.75} />
+                </span>
+                <div className="stack-xs">
+                  <span className="text-xs text-muted">{stat.label}</span>
+                  <strong className="tabular" style={{ fontFamily: 'var(--font-display)', fontSize: '1.6rem' }}>
+                    {stat.value}
+                  </strong>
+                </div>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
       <Card compact>
         <Input
           placeholder="Search by item title, tag number, or campus zone…"
@@ -78,19 +116,41 @@ export default function SecurityPage() {
             {items.map(item => (
               <Card key={item._id} compact>
                 <div className="row-between row-wrap">
-                  <div className="stack-xs">
-                    <div className="row-sm">
-                      <strong>{item.title}</strong>
-                      <Badge variant={item.custody?.state === 'at_security_desk' ? 'success' : 'neutral'}>
-                        {item.custody?.state === 'at_security_desk'
-                          ? `In custody · ${item.custody.location}`
-                          : 'With finder'}
-                      </Badge>
-                      {item.custody?.tagNumber && <Badge variant="primary">#{item.custody.tagNumber}</Badge>}
+                  <div className="row-md" style={{ flex: 1, minWidth: 220 }}>
+                    <img
+                      src={getItemThumb(item)}
+                      alt={item.title}
+                      style={{
+                        width: 60,
+                        height: 54,
+                        borderRadius: 8,
+                        objectFit: 'cover',
+                        border: '1px solid var(--border)',
+                        flexShrink: 0
+                      }}
+                    />
+                    <div className="stack-xs">
+                      <div className="row-sm row-wrap">
+                        <strong>{item.title}</strong>
+                        <Badge
+                          variant={
+                            item.custody?.state === 'at_security_desk' ? 'success' : 'neutral'
+                          }
+                        >
+                          {item.custody?.state === 'at_security_desk'
+                            ? `In custody · ${item.custody.location}`
+                            : 'With finder'}
+                        </Badge>
+                        {item.custody?.tagNumber && (
+                          <Badge variant="primary" className="font-mono">
+                            #{item.custody.tagNumber}
+                          </Badge>
+                        )}
+                      </div>
+                      <span className="text-xs text-muted">
+                        {item.category} · {item.zone} · Reported by {item.reportedBy?.name || 'User'}
+                      </span>
                     </div>
-                    <span className="text-xs text-muted">
-                      {item.category} · {item.zone} · Reported by {item.reportedBy?.name || 'User'}
-                    </span>
                   </div>
                   {item.custody?.state !== 'at_security_desk' && (
                     <Button size="sm" variant="secondary" onClick={() => setReceiveTarget(item)}>
@@ -103,30 +163,36 @@ export default function SecurityPage() {
           </section>
 
           <section className="stack-sm">
-            <h3>Approved claims awaiting handover ({claims.filter(c => c.status === 'approved').length})</h3>
-            {claims
-              .filter(c => c.status === 'approved')
-              .map(claim => (
-                <Card key={claim._id} compact>
-                  <div className="row-between row-wrap">
-                    <div className="stack-xs">
-                      <strong>{claim.item?.title}</strong>
-                      <span className="text-xs text-muted">Claimant: {claim.claimant?.name}</span>
-                    </div>
-                    <div className="row-sm">
-                      <Input
-                        placeholder="6-digit code"
-                        maxLength={6}
-                        value={codes[claim._id] || ''}
-                        onChange={e => setCodes(p => ({ ...p, [claim._id]: e.target.value }))}
-                      />
-                      <Button size="sm" onClick={() => handleHandover(claim._id)}>
-                        Confirm handover
-                      </Button>
-                    </div>
+            <h3>Approved claims awaiting handover ({approvedClaims.length})</h3>
+            {approvedClaims.length === 0 && (
+              <Card compact>
+                <div className="row-sm text-sm text-muted">
+                  <CheckCircle2 size={16} color="var(--found)" />
+                  <span>No approved claims waiting for pickup right now.</span>
+                </div>
+              </Card>
+            )}
+            {approvedClaims.map(claim => (
+              <Card key={claim._id} compact>
+                <div className="row-between row-wrap">
+                  <div className="stack-xs">
+                    <strong>{claim.item?.title}</strong>
+                    <span className="text-xs text-muted">Claimant: {claim.claimant?.name}</span>
                   </div>
-                </Card>
-              ))}
+                  <div className="row-sm">
+                    <Input
+                      placeholder="6-digit code"
+                      maxLength={6}
+                      value={codes[claim._id] || ''}
+                      onChange={e => setCodes(p => ({ ...p, [claim._id]: e.target.value }))}
+                    />
+                    <Button size="sm" onClick={() => handleHandover(claim._id)}>
+                      Confirm handover
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            ))}
           </section>
         </div>
       )}

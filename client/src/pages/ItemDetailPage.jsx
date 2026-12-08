@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { Flag, MapPin, Share2, ShieldAlert, Trash2 } from 'lucide-react';
+import { Edit3, Flag, MapPin, Share2, ShieldAlert, Trash2 } from 'lucide-react';
 import { itemsApi } from '../api/items.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -32,6 +32,8 @@ export default function ItemDetailPage() {
   const [flagReason, setFlagReason] = useState('spam');
   const [flagDetails, setFlagDetails] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editForm, setEditForm] = useState({ title: '', description: '', brand: '', exactLocationNote: '' });
   const [claimOpen, setClaimOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -109,6 +111,31 @@ export default function ItemDetailPage() {
       await itemsApi.flag(item._id, { reason: flagReason, details: flagDetails });
       toast.success('Report flagged for moderation.');
       setFlagOpen(false);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openEditModal() {
+    setEditForm({
+      title: item.title || '',
+      description: item.description || '',
+      brand: item.brand || '',
+      exactLocationNote: item.exactLocationNote || ''
+    });
+    setEditOpen(true);
+  }
+
+  async function handleSaveEdit(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await itemsApi.update(item._id, editForm);
+      await queryClient.invalidateQueries({ queryKey: ['item', id] });
+      toast.success('Report updated.');
+      setEditOpen(false);
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -241,9 +268,14 @@ export default function ItemDetailPage() {
                 </Button>
               )}
               {isOwner && item.status === 'open' && (
-                <Button variant="danger" onClick={() => setDeleteOpen(true)}>
-                  <Trash2 size={16} /> Delete
-                </Button>
+                <>
+                  <Button variant="secondary" onClick={openEditModal}>
+                    <Edit3 size={16} /> Edit
+                  </Button>
+                  <Button variant="danger" onClick={() => setDeleteOpen(true)}>
+                    <Trash2 size={16} /> Delete
+                  </Button>
+                </>
               )}
             </div>
           </div>
@@ -335,6 +367,51 @@ export default function ItemDetailPage() {
         <p className="text-sm text-muted">
           This removes “{item.title}” from active campus listings.
         </p>
+      </Modal>
+
+      <Modal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title="Edit report"
+      >
+        <form className="stack-md" onSubmit={handleSaveEdit}>
+          <Input
+            label="Title"
+            maxLength={70}
+            value={editForm.title}
+            onChange={e => setEditForm(p => ({ ...p, title: e.target.value }))}
+            required
+          />
+          <Input
+            label="Brand (optional)"
+            maxLength={60}
+            value={editForm.brand}
+            onChange={e => setEditForm(p => ({ ...p, brand: e.target.value }))}
+          />
+          <Input
+            label="Exact location note"
+            maxLength={160}
+            value={editForm.exactLocationNote}
+            onChange={e => setEditForm(p => ({ ...p, exactLocationNote: e.target.value }))}
+          />
+          <Input
+            label="Description"
+            multiline
+            rows={4}
+            maxLength={700}
+            value={editForm.description}
+            onChange={e => setEditForm(p => ({ ...p, description: e.target.value }))}
+            required
+          />
+          <div className="row-between">
+            <Button variant="secondary" onClick={() => setEditOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={busy}>
+              Save changes
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       <ClaimDialog item={item} open={claimOpen} onClose={() => setClaimOpen(false)} />

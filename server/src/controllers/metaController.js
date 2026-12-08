@@ -1,5 +1,6 @@
 import Zone from '../models/Zone.js';
 import Category from '../models/Category.js';
+import Item from '../models/Item.js';
 import {
   CATEGORIES,
   COLORS,
@@ -43,5 +44,25 @@ export async function getMeta(_req, res) {
     categories,
     colors: COLORS,
     proofTemplates: PROOF_QUESTION_TEMPLATES
+  });
+}
+
+export async function getPublicSummary(_req, res) {
+  const [activeCount, returnedCount, recentFound] = await Promise.all([
+    Item.countDocuments({ status: { $in: ['open', 'claimed', 'verified'] } }),
+    Item.countDocuments({ status: { $in: ['returned', 'closed'] } }),
+    Item.find({ type: 'found', status: 'open' })
+      .sort({ createdAt: -1 })
+      .limit(6)
+      .select('title category color zone photoUrl photos createdAt')
+      .lean()
+  ]);
+
+  return res.json({
+    stats: {
+      activeCount,
+      returnedCount
+    },
+    recentFound
   });
 }

@@ -27,6 +27,7 @@ import { itemsApi, metaApi } from '../api/items.js';
 import { useDebounce } from '../hooks/useDebounce.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
+import { CampusZoneMap } from '../components/items/CampusZoneMap.jsx';
 import {
   Badge,
   Button,
@@ -411,7 +412,13 @@ export default function ReportPage() {
                 <h3>Where and when?</h3>
 
                 <div className="stack-xs">
-                  <span className="ui-field__label">Campus zone</span>
+                  <span className="ui-field__label">
+                    Campus zone: <strong className="text-muted">{draft.zone}</strong>
+                  </span>
+                  <CampusZoneMap
+                    selectedZone={draft.zone}
+                    onSelectZone={z => update('zone', z)}
+                  />
                   <div
                     style={{
                       display: 'grid',

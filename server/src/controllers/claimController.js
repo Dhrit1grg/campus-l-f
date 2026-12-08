@@ -5,6 +5,7 @@ import Message from '../models/Message.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { logAudit } from '../services/audit.js';
 import { notifyUser } from '../services/notifier.js';
+import { emitToUser } from '../services/socket.js';
 import { processUploadedPhotos } from '../services/imageService.js';
 import { hashToken } from '../services/tokens.js';
 
@@ -370,5 +371,14 @@ export async function sendMessage(req, res) {
   });
 
   const populated = await Message.findById(msg._id).populate('sender', 'name role').lean();
+
+  const recipientId =
+    String(claim.claimant?._id || claim.claimant) === String(req.userId)
+      ? claim.item?.reportedBy?._id || claim.item?.reportedBy
+      : claim.claimant?._id || claim.claimant;
+  if (recipientId) {
+    emitToUser(recipientId, 'claim:message', { claimId: String(claim._id), message: populated });
+  }
+
   return res.status(201).json({ message: populated });
 }

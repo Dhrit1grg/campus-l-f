@@ -1,29 +1,52 @@
 import { NavLink } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
   FileCheck2,
   FolderKanban,
   Home,
   LogOut,
+  Map,
   Plus,
   Search,
   Settings,
   Shield,
   Sparkles
 } from 'lucide-react';
+import { matchesApi } from '../../api/matches.js';
+import { claimsApi } from '../../api/claims.js';
 import { Avatar, Badge, Button } from '../ui/index.js';
 import { Logo } from '../ui/Logo.jsx';
 
 const navItems = [
   { to: '/app', label: 'Home', icon: Home, end: true },
   { to: '/app/browse', label: 'Browse', icon: Search },
-  { to: '/app/matches', label: 'Matches', icon: Sparkles },
+  { to: '/app/map', label: 'Campus map', icon: Map },
+  { to: '/app/matches', label: 'Matches', icon: Sparkles, countKey: 'matches' },
   { to: '/app/my-reports', label: 'My reports', icon: FolderKanban },
-  { to: '/app/claims', label: 'Claims', icon: FileCheck2 },
+  { to: '/app/claims', label: 'Claims', icon: FileCheck2, countKey: 'claims' },
   { to: '/app/notifications', label: 'Notifications', icon: Bell }
 ];
 
 export function Sidebar({ user, onSignOut }) {
+  const { data: matchData } = useQuery({
+    queryKey: ['my-matches'],
+    queryFn: matchesApi.mine,
+    enabled: Boolean(user)
+  });
+  const { data: claimData } = useQuery({
+    queryKey: ['claims', 'all'],
+    queryFn: () => claimsApi.list(),
+    enabled: Boolean(user)
+  });
+
+  const counts = {
+    matches: (matchData?.data || []).length,
+    claims: (claimData?.data || []).filter(c =>
+      ['pending', 'proof_submitted', 'approved'].includes(c.status)
+    ).length
+  };
+
   return (
     <aside className="app-sidebar" aria-label="Primary navigation">
       <div className="app-sidebar__top">
@@ -52,6 +75,11 @@ export function Sidebar({ user, onSignOut }) {
                   <Icon size={19} strokeWidth={1.75} />
                   <span>{item.label}</span>
                 </span>
+                {item.countKey && counts[item.countKey] > 0 && (
+                  <Badge variant="neutral" className="tabular">
+                    {counts[item.countKey]}
+                  </Badge>
+                )}
               </NavLink>
             );
           })}
