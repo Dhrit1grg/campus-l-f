@@ -27,7 +27,8 @@ const ZONE_EDGES = [
 
 const NODE_MAP = Object.fromEntries(ZONE_NODES.map(n => [n.name, n]));
 
-export function CampusZoneMap({ selectedZone, onSelectZone, counts = {} }) {
+export function CampusZoneMap({ selectedZone, onSelectZone, counts = {}, showHotspots = false }) {
+  const maxCount = Math.max(1, ...Object.values(counts));
   return (
     <div
       style={{
@@ -67,6 +68,17 @@ export function CampusZoneMap({ selectedZone, onSelectZone, counts = {} }) {
         {ZONE_NODES.map(node => {
           const active = selectedZone === node.name;
           const count = counts[node.name];
+          const ratio = count ? count / maxCount : 0;
+          const hotFill = showHotspots && !active && count > 0
+            ? ratio >= 0.65
+              ? 'var(--lost-tint)'
+              : 'var(--brand-tint)'
+            : 'var(--surface)';
+          const hotStroke = showHotspots && !active && count > 0
+            ? ratio >= 0.65
+              ? 'var(--lost)'
+              : 'var(--brand)'
+            : 'var(--border-strong)';
           return (
             <g
               key={node.name}
@@ -89,9 +101,9 @@ export function CampusZoneMap({ selectedZone, onSelectZone, counts = {} }) {
                 width="124"
                 height="48"
                 rx="12"
-                fill={active ? 'var(--brand)' : 'var(--surface)'}
-                stroke={active ? 'var(--ink)' : 'var(--border-strong)'}
-                strokeWidth={active ? '2.2' : '1.2'}
+                fill={active ? 'var(--brand)' : hotFill}
+                stroke={active ? 'var(--ink)' : hotStroke}
+                strokeWidth={active ? '2.2' : showHotspots && count > 0 ? '1.8' : '1.2'}
               />
               <text
                 x={node.x}

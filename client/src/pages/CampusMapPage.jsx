@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { MapPin, Plus } from 'lucide-react';
+import { Clock, Flame, MapPin, Plus, Shield } from 'lucide-react';
 import { itemsApi } from '../api/items.js';
+import { getDropoffDesk } from '../utils/campusDesks.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { CampusZoneMap } from '../components/items/CampusZoneMap.jsx';
 import { ItemCard } from '../components/items/ItemCard.jsx';
-import { Button, Card, EmptyState, Skeleton } from '../components/ui/index.js';
+import { Badge, Button, Card, EmptyState, Skeleton } from '../components/ui/index.js';
 
 export default function CampusMapPage() {
   const [selectedZone, setSelectedZone] = useState('Library');
+  const [showHotspots, setShowHotspots] = useState(true);
 
   const { data, isLoading } = useQuery({
     queryKey: ['items', { page: 1, pageSize: 100 }],
@@ -26,17 +28,27 @@ export default function CampusMapPage() {
     return map;
   }, [allItems]);
 
+  const hotspots = useMemo(
+    () =>
+      Object.entries(counts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 4),
+    [counts]
+  );
+
   const zoneItems = useMemo(
     () => allItems.filter(item => item.zone === selectedZone),
     [allItems, selectedZone]
   );
 
+  const deskInfo = getDropoffDesk(selectedZone);
+
   return (
     <div className="stack-lg">
       <PageHeader
         eyebrow="CAMPUS MAP"
-        title="Explore reports by campus zone"
-        description="Tap any building on the map to inspect lost and found items reported there."
+        title="Explore reports & drop-off desks"
+        description="Tap any building to inspect active reports, hotspot activity, and the nearest Security Desk."
         actions={
           <Link to="/app/report">
             <Button variant="accent">
@@ -55,20 +67,72 @@ export default function CampusMapPage() {
                 Selected zone: <strong>{selectedZone}</strong> ({zoneItems.length} active)
               </span>
             </span>
-            <Link
-              to={`/app/browse?zone=${encodeURIComponent(selectedZone)}`}
-              className="inline-link text-xs"
-            >
-              Open in Browse →
-            </Link>
+            <div className="row-sm">
+              <button
+                type="button"
+                className={`pill-chip ${showHotspots ? 'pill-chip--active' : ''}`}
+                onClick={() => setShowHotspots(h => !h)}
+              >
+                <Flame size={13} /> Hotspot view
+              </button>
+              <Link
+                to={`/app/browse?zone=${encodeURIComponent(selectedZone)}`}
+                className="inline-link text-xs"
+              >
+                Open in Browse →
+              </Link>
+            </div>
           </div>
           <CampusZoneMap
             selectedZone={selectedZone}
             onSelectZone={setSelectedZone}
             counts={counts}
+            showHotspots={showHotspots}
           />
         </div>
       </Card>
+
+      <div className="grid-responsive">
+        <Card compact>
+          <div className="stack-xs">
+            <div className="row-xs">
+              <Shield size={16} color="var(--found)" />
+              <strong className="text-sm">Nearest drop-off desk ({selectedZone})</strong>
+            </div>
+            <strong style={{ fontFamily: 'var(--font-display)' }}>{deskInfo.desk}</strong>
+            <span className="row-xs text-xs text-muted">
+              <Clock size={12} /> {deskInfo.hours}
+            </span>
+            <span className="text-xs text-muted">{deskInfo.walk}</span>
+          </div>
+        </Card>
+
+        <Card compact>
+          <div className="stack-xs">
+            <div className="row-xs">
+              <Flame size={16} color="var(--lost)" />
+              <strong className="text-sm">Busiest campus hotspots</strong>
+            </div>
+            {hotspots.length === 0 ? (
+              <span className="text-xs text-muted">No active reports yet.</span>
+            ) : (
+              <div className="row-xs row-wrap" style={{ paddingTop: 4 }}>
+                {hotspots.map(([zoneName, count]) => (
+                  <button
+                    key={zoneName}
+                    type="button"
+                    className={`pill-chip ${selectedZone === zoneName ? 'pill-chip--active' : ''}`}
+                    onClick={() => setSelectedZone(zoneName)}
+                  >
+                    <span>{zoneName}</span>
+                    <Badge variant="neutral">{count}</Badge>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </Card>
+      </div>
 
       {isLoading ? (
         <div className="grid-responsive">

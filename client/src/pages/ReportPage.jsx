@@ -26,6 +26,7 @@ import {
 import { itemsApi, metaApi } from '../api/items.js';
 import { useDebounce } from '../hooks/useDebounce.js';
 import { useToast } from '../context/ToastContext.jsx';
+import { getDropoffDesk } from '../utils/campusDesks.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { CampusZoneMap } from '../components/items/CampusZoneMap.jsx';
 import {
@@ -238,6 +239,7 @@ export default function ReportPage() {
   if (submittedResult?.item) {
     const created = submittedResult.item;
     const instantMatches = submittedResult.matches.slice(0, 3);
+    const desk = getDropoffDesk(created.zone);
     return (
       <div className="stack-lg" style={{ maxWidth: 760, marginInline: 'auto' }}>
         <Card style={{ padding: 'var(--space-6)' }}>
@@ -269,6 +271,25 @@ export default function ReportPage() {
                 Report another item
               </Button>
             </div>
+
+            {created.type === 'found' && (
+              <div
+                className="stack-xs"
+                style={{
+                  marginTop: 'var(--space-2)',
+                  padding: 'var(--space-3)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--found-tint)',
+                  border: '1px solid var(--found)'
+                }}
+              >
+                <strong className="text-sm">Prefer to drop it off with Security?</strong>
+                <span className="text-xs text-muted">
+                  Nearest desk for {created.zone}: <strong>{desk.desk}</strong> ({desk.hours}) —{' '}
+                  {desk.walk}
+                </span>
+              </div>
+            )}
           </div>
         </Card>
 
