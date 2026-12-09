@@ -1,12 +1,10 @@
 import { z } from 'zod';
 import {
-  CATEGORIES,
   COLORS,
   CONTACT_PREFERENCES,
   ITEM_STATUSES,
   ITEM_TYPES,
-  MAX_DATE_RANGE_DAYS,
-  ZONES
+  MAX_DATE_RANGE_DAYS
 } from '../config/constants.js';
 
 function isValidDay(value) {
@@ -20,10 +18,10 @@ const dayString = z.string().trim().refine(isValidDay, 'Enter a valid date (YYYY
 export const createItemSchema = z
   .object({
     type: z.enum(ITEM_TYPES, { message: 'Choose lost or found.' }),
-    category: z.enum(CATEGORIES, { message: 'Choose a valid category, color, and campus zone.' }),
+    category: z.string().trim().min(1, 'Choose a valid category.').max(60),
     color: z.enum(COLORS, { message: 'Choose a valid category, color, and campus zone.' }),
     brand: z.string().trim().max(60).optional().default(''),
-    zone: z.enum(ZONES, { message: 'Choose a valid category, color, and campus zone.' }),
+    zone: z.string().trim().min(1, 'Choose a valid campus zone.').max(60),
     exactLocationNote: z.string().trim().max(160).optional().default(''),
     title: z
       .string()
@@ -57,10 +55,10 @@ export const createItemSchema = z
 export const updateItemSchema = z.object({
   title: z.string().trim().min(1).max(70).optional(),
   description: z.string().trim().min(1).max(700).optional(),
-  category: z.enum(CATEGORIES).optional(),
+  category: z.string().trim().min(1).max(60).optional(),
   color: z.enum(COLORS).optional(),
   brand: z.string().trim().max(60).optional(),
-  zone: z.enum(ZONES).optional(),
+  zone: z.string().trim().min(1).max(60).optional(),
   exactLocationNote: z.string().trim().max(160).optional(),
   privateDetails: z.string().trim().max(500).optional(),
   contactPreference: z.enum(CONTACT_PREFERENCES).optional()
@@ -68,9 +66,9 @@ export const updateItemSchema = z.object({
 
 export const previewMatchesSchema = z.object({
   type: z.enum(ITEM_TYPES, { message: 'Choose lost or found.' }),
-  category: z.enum(CATEGORIES, { message: 'Choose a valid category.' }).optional().or(z.literal('')),
+  category: z.string().trim().max(60).optional().or(z.literal('')),
   color: z.enum(COLORS, { message: 'Choose a valid color.' }).optional().or(z.literal('')),
-  zone: z.enum(ZONES, { message: 'Choose a valid campus zone.' }).optional().or(z.literal('')),
+  zone: z.string().trim().max(60).optional().or(z.literal('')),
   brand: z.string().max(60).optional(),
   title: z.string().max(70).optional(),
   description: z.string().max(700).optional(),
@@ -80,9 +78,9 @@ export const previewMatchesSchema = z.object({
 
 export const listItemsQuerySchema = z.object({
   type: z.enum(ITEM_TYPES).optional(),
-  category: z.enum(CATEGORIES).optional(),
+  category: z.string().trim().max(60).optional(),
   color: z.enum(COLORS).optional(),
-  zone: z.enum(ZONES).optional(),
+  zone: z.string().trim().max(60).optional(),
   status: z.enum(ITEM_STATUSES).optional(),
   mine: z.enum(['true', 'false']).optional(),
   dateFrom: dayString.optional(),

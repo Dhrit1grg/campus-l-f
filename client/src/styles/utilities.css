@@ -203,3 +203,28 @@
 .pill-chip--active:hover {
   color: var(--surface);
 }
+
+@media print {
+  .app-sidebar,
+  .app-topbar,
+  .app-bottom-nav,
+  .ui-modal__close {
+    display: none !important;
+  }
+
+  .app-main {
+    padding: 0 !important;
+  }
+
+  .ui-modal-backdrop {
+    position: static !important;
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  .ui-modal {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+  }
+}

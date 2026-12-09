@@ -304,19 +304,28 @@ export async function verifyItem(req, res) {
 }
 
 export async function closeItem(req, res) {
-  const item = await Item.findOneAndUpdate(
-    { _id: req.params.id, status: 'verified', reportedBy: req.userId },
-    { $set: { status: 'closed', closedAt: new Date() } },
-    { returnDocument: 'after', runValidators: true }
-  );
-  if (!item) {
+  const existing = await Item.findOne({
+    _id: req.params.id,
+    reportedBy: req.userId,
+    status: { $in: ['open', 'claimed', 'verified'] }
+  });
+  if (!existing) {
     throw new ApiError(
       403,
       'CLOSE_FORBIDDEN',
-      'Only the report owner can close a verified report.'
+      'Only the report owner can close an active report.'
     );
   }
-  return res.json({ item: serializeItem(await populated(Item.findById(item._id)), req) });
+  existing.status = 'closed';
+  existing.closedAt = new Date();
+  await existing.save();
+
+  await Claim.updateMany(
+    { item: existing._id, status: { $in: ['pending', 'proof_submitted'] } },
+    { $set: { status: 'cancelled' } }
+  );
+
+  return res.json({ item: serializeItem(await populated(Item.findById(existing._id)), req) });
 }
 
 export async function deleteItem(req, res) {

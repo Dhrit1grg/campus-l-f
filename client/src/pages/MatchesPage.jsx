@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, ChevronDown, ChevronUp, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
 import { matchesApi } from '../api/matches.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { getItemThumb } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
@@ -58,6 +59,7 @@ function MatchScoreRing({ score, label }) {
 }
 
 export default function MatchesPage() {
+  const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState('all');
@@ -326,11 +328,19 @@ export default function MatchesPage() {
                         </Button>
                       )}
                     </div>
-                    <Link to={`/app/items/${m.foundItem._id}`}>
-                      <Button size="sm" variant="accent">
-                        This is mine / Claim
-                      </Button>
-                    </Link>
+                    {(() => {
+                      const isLostOwner =
+                        String(m.lostItem?.reportedBy?._id || m.lostItem?.reportedBy) ===
+                        String(user?.id);
+                      const targetId = isLostOwner ? m.foundItem._id : m.lostItem._id;
+                      return (
+                        <Link to={`/app/items/${targetId}`}>
+                          <Button size="sm" variant="accent">
+                            {isLostOwner ? 'This is mine / Claim' : 'View lost report'}
+                          </Button>
+                        </Link>
+                      );
+                    })()}
                   </div>
                 </div>
               </Card>

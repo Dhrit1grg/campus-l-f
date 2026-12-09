@@ -378,6 +378,7 @@ export default function AdminPage() {
                             .updateItemStatus(item._id, 'open')
                             .then(() => {
                               queryClient.invalidateQueries({ queryKey: ['admin-items'] });
+                              queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
                               toast.success('Report reopened.');
                             })
                         }
@@ -394,6 +395,7 @@ export default function AdminPage() {
                             .updateItemStatus(item._id, 'returned')
                             .then(() => {
                               queryClient.invalidateQueries({ queryKey: ['admin-items'] });
+                              queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
                               toast.success('Marked returned.');
                             })
                         }
@@ -410,6 +412,7 @@ export default function AdminPage() {
                             .updateItemStatus(item._id, 'removed')
                             .then(() => {
                               queryClient.invalidateQueries({ queryKey: ['admin-items'] });
+                              queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
                               toast.info('Report hidden.');
                             })
                         }
@@ -518,7 +521,10 @@ export default function AdminPage() {
                     onClick={() =>
                       adminApi
                         .toggleItem(flag.targetId, 'hide')
-                        .then(() => queryClient.invalidateQueries({ queryKey: ['admin-flags'] }))
+                        .then(() => {
+                          queryClient.invalidateQueries({ queryKey: ['admin-flags'] });
+                          queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
+                        })
                     }
                   >
                     Hide item
@@ -529,7 +535,10 @@ export default function AdminPage() {
                     onClick={() =>
                       adminApi
                         .toggleItem(flag.targetId, 'restore')
-                        .then(() => queryClient.invalidateQueries({ queryKey: ['admin-flags'] }))
+                        .then(() => {
+                          queryClient.invalidateQueries({ queryKey: ['admin-flags'] });
+                          queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
+                        })
                     }
                   >
                     Restore

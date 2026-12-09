@@ -24,10 +24,10 @@ const photoSchema = new mongoose.Schema(
 const itemSchema = new mongoose.Schema(
   {
     type: { type: String, enum: ITEM_TYPES, required: true, index: true },
-    category: { type: String, enum: CATEGORIES, required: true },
+    category: { type: String, trim: true, required: true },
     color: { type: String, enum: COLORS, required: true },
     brand: { type: String, trim: true, maxlength: 60, default: '' },
-    zone: { type: String, enum: ZONES, required: true },
+    zone: { type: String, trim: true, required: true },
     exactLocationNote: { type: String, trim: true, maxlength: 160, default: '' },
     dateFrom: { type: Date, required: true },
     dateTo: { type: Date, required: true },

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNow, isToday, isYesterday } from 'date-fns';
-import { Bell, CheckCheck, KeyRound, MessageSquare, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { AlertCircle, Bell, CheckCheck, Clock, KeyRound, Megaphone, MessageSquare, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { notificationsApi } from '../api/notifications.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
@@ -21,7 +21,12 @@ export default function NotificationsPage() {
   const items = data?.data || [];
 
   function notifIcon(type) {
-    if (type === 'match') return <Sparkles size={16} color="var(--brand)" />;
+    if (type === 'match_found' || type === 'match') {
+      return <Sparkles size={16} color="var(--brand)" />;
+    }
+    if (type === 'announcement') return <Megaphone size={16} color="var(--brand)" />;
+    if (type === 'item_expiring') return <Clock size={16} color="var(--warning)" />;
+    if (type === 'claim_rejected') return <AlertCircle size={16} color="var(--lost)" />;
     if (type === 'handover_done') return <KeyRound size={16} color="var(--found)" />;
     if (String(type).startsWith('claim')) return <ShieldCheck size={16} color="var(--brand)" />;
     if (type === 'message') return <MessageSquare size={16} color="var(--text-2)" />;

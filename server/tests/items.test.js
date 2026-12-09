@@ -152,6 +152,22 @@ describe('Phase 4 items, meta, photos, and privateDetails privacy', () => {
     expect(renewed.status).toBe(200);
     expect(renewed.body.item.status).toBe('open');
 
+    // Dynamic zone created outside static ZONES list works & owner can close open item directly
+    const customZoneItem = await user.post('/api/items').send({
+      type: 'found',
+      category: 'Keys',
+      color: 'Silver',
+      zone: 'Auditorium',
+      dateFrom: '2026-08-19',
+      title: 'Auditorium silver key',
+      description: 'Found near row G.'
+    });
+    expect(customZoneItem.status).toBe(201);
+
+    const closedOpen = await user.post(`/api/items/${customZoneItem.body.item._id}/close`);
+    expect(closedOpen.status).toBe(200);
+    expect(closedOpen.body.item.status).toBe('closed');
+
     const removed = await user.delete(`/api/items/${id}`);
     expect(removed.status).toBe(200);
   });
