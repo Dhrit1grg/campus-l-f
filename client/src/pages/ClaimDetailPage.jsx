@@ -19,6 +19,7 @@ import {
   X
 } from 'lucide-react';
 import { claimsApi } from '../api/claims.js';
+import { getSocket } from '../hooks/useSocket.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { getItemThumb } from '../utils/itemImages.js';
@@ -45,10 +46,12 @@ export default function ClaimDetailPage() {
   const [chatPhotos, setChatPhotos] = useState([]);
   const [chatPreviewUrls, setChatPreviewUrls] = useState([]);
   const [lightboxUrl, setLightboxUrl] = useState('');
+  const [typingUser, setTypingUser] = useState('');
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const chatEndRef = useRef(null);
   const chatFileRef = useRef(null);
+  const typingTimerRef = useRef(null);
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['claim', id],
@@ -73,7 +76,43 @@ export default function ClaimDetailPage() {
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+  }, [messages.length, typingUser]);
+
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket || !id) return undefined;
+    socket.emit('claim:join', id);
+
+    function onTyping(payload) {
+      if (String(payload?.claimId) !== String(id)) return;
+      if (String(payload?.userId) === String(user?.id)) return;
+      setTypingUser(payload.isTyping ? payload.name || 'Someone' : '');
+    }
+
+    socket.on('claim:typing', onTyping);
+    return () => {
+      socket.off('claim:typing', onTyping);
+      socket.emit('claim:leave', id);
+      clearTimeout(typingTimerRef.current);
+    };
+  }, [id, user?.id]);
+
+  function notifyTyping(val) {
+    setMessageBody(val);
+    const socket = getSocket();
+    if (!socket || !id) return;
+    socket.emit('claim:typing', {
+      claimId: id,
+      name: user?.name || 'User',
+      isTyping: Boolean(val.trim())
+    });
+    clearTimeout(typingTimerRef.current);
+    if (val.trim()) {
+      typingTimerRef.current = setTimeout(() => {
+        socket.emit('claim:typing', { claimId: id, name: user?.name || 'User', isTyping: false });
+      }, 2000);
+    }
+  }
 
   if (isLoading) return <Skeleton height={320} />;
   if (isError || !claim) {
@@ -270,7 +309,15 @@ export default function ClaimDetailPage() {
                       <strong>
                         {m.sender?.name || 'User'} · {roleLabel}
                       </strong>
-                      {m.createdAt && <span>{format(new Date(m.createdAt), 'p')}</span>}
+                      <span>
+                        {m.createdAt ? format(new Date(m.createdAt), 'p') : ''}
+                        {mine &&
+                          ` · ${
+                            (m.readBy || []).some(uid => String(uid) !== String(user?.id))
+                              ? '✓✓ Seen'
+                              : '✓ Sent'
+                          }`}
+                      </span>
                     </div>
                     {m.body && (
                       <div className="text-sm" style={{ whiteSpace: 'pre-wrap' }}>
@@ -310,6 +357,11 @@ export default function ClaimDetailPage() {
                   </div>
                 );
               })}
+              {typingUser && (
+                <div className="text-xs text-muted" style={{ fontStyle: 'italic', paddingLeft: 4 }}>
+                  {typingUser} is typing…
+                </div>
+              )}
               <div ref={chatEndRef} />
             </div>
 
@@ -372,7 +424,7 @@ export default function ClaimDetailPage() {
                   <Input
                     placeholder="Write a message or attach a photo…"
                     value={messageBody}
-                    onChange={e => setMessageBody(e.target.value)}
+                    onChange={e => notifyTyping(e.target.value)}
                   />
                   <Button type="submit" aria-label="Send message">
                     <Send size={16} /> Send

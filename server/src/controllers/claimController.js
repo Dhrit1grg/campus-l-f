@@ -423,17 +423,24 @@ export async function confirmHandover(req, res) {
 }
 
 export async function listMessages(req, res) {
-  await loadAuthorizedClaim(req.params.id, req);
+  const { claim } = await loadAuthorizedClaim(req.params.id, req);
   const messages = await Message.find({ claim: req.params.id })
     .sort({ createdAt: 1 })
     .limit(200)
     .populate('sender', 'name role')
     .lean();
 
-  await Message.updateMany(
+  const updated = await Message.updateMany(
     { claim: req.params.id, readBy: { $ne: req.userId } },
     { $addToSet: { readBy: req.userId } }
   );
+
+  if (updated.modifiedCount > 0) {
+    emitToClaimParticipants(claim, 'claim:read', {
+      claimId: String(req.params.id),
+      readerId: String(req.userId)
+    });
+  }
 
   return res.json({ data: messages });
 }

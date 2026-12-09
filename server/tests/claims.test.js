@@ -110,6 +110,10 @@ describe('Phase 6 claims, proof of ownership, chat, and handover', () => {
     const msgs = await finder.get(`/api/claims/${ownerClaimId}/messages`);
     expect(msgs.body.data).toHaveLength(2);
 
+    // Finder fetched messages -> owner's messages are now marked readBy finder
+    const afterRead = await owner.get(`/api/claims/${ownerClaimId}/messages`);
+    expect(afterRead.body.data[0].readBy.length).toBeGreaterThanOrEqual(2);
+
     // Wrong handover code fails
     const badHandover = await finder
       .post(`/api/claims/${ownerClaimId}/handover`)

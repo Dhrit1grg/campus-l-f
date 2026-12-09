@@ -4,6 +4,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 
+let activeSocket = null;
+
+export function getSocket() {
+  return activeSocket;
+}
+
 export function useSocket() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -12,6 +18,7 @@ export function useSocket() {
   useEffect(() => {
     if (!user) return undefined;
     const socket = io('/', { withCredentials: true, transports: ['websocket', 'polling'] });
+    activeSocket = socket;
 
     socket.on('notification:new', payload => {
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -34,7 +41,14 @@ export function useSocket() {
       }
     });
 
+    socket.on('claim:read', payload => {
+      if (payload?.claimId) {
+        queryClient.invalidateQueries({ queryKey: ['claim-messages', payload.claimId] });
+      }
+    });
+
     return () => {
+      if (activeSocket === socket) activeSocket = null;
       socket.disconnect();
     };
   }, [user, queryClient, toast]);

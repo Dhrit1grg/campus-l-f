@@ -47,6 +47,24 @@ export function initSocket(httpServer) {
     if (socket.userRole) {
       socket.join(`role:${socket.userRole}`);
     }
+
+    socket.on('claim:join', claimId => {
+      if (claimId) socket.join(`claim:${String(claimId)}`);
+    });
+
+    socket.on('claim:leave', claimId => {
+      if (claimId) socket.leave(`claim:${String(claimId)}`);
+    });
+
+    socket.on('claim:typing', payload => {
+      if (!payload?.claimId) return;
+      socket.to(`claim:${String(payload.claimId)}`).emit('claim:typing', {
+        claimId: String(payload.claimId),
+        userId: String(socket.userId),
+        name: String(payload.name || 'Someone'),
+        isTyping: Boolean(payload.isTyping)
+      });
+    });
   });
 
   return io;
