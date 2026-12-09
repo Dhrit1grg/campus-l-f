@@ -123,6 +123,70 @@ export async function logWalkInItem(req, res) {
   return res.status(201).json({ item });
 }
 
+export async function logWalkInBatch(req, res) {
+  const rows = Array.isArray(req.body.items) ? req.body.items : [];
+  const defaultZone = String(req.body.zone || '').trim();
+  const defaultLocation = String(req.body.location || '').trim();
+
+  if (rows.length === 0 || rows.length > 25) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Provide between 1 and 25 items in a batch.');
+  }
+
+  const today = new Date();
+  const docs = [];
+  for (const row of rows) {
+    const title = String(row.title || '').trim();
+    const category = String(row.category || '').trim();
+    const color = String(row.color || '').trim();
+    const zone = String(row.zone || defaultZone).trim();
+    const location = String(row.location || defaultLocation).trim();
+    const description = String(row.description || `Found during ${zone} sweep.`).trim();
+    const tagNumber = String(row.tagNumber || '').trim();
+
+    if (!title || !category || !color || !zone || !location) {
+      throw new ApiError(
+        400,
+        'VALIDATION_ERROR',
+        'Each batch row requires title, category, color, zone, and shelf location.'
+      );
+    }
+
+    docs.push({
+      type: 'found',
+      category,
+      color,
+      zone,
+      dateFrom: today,
+      dateTo: today,
+      title,
+      description,
+      reportedBy: req.userId,
+      custody: {
+        state: 'at_security_desk',
+        location,
+        tagNumber,
+        receivedBy: req.userId,
+        receivedAt: today
+      }
+    });
+  }
+
+  const created = await Item.insertMany(docs);
+  for (const item of created) {
+    await runMatchesForItem(item).catch(() => {});
+  }
+
+  await logAudit({
+    actor: req.userId,
+    action: 'security.walk_in_batch_logged',
+    entityType: 'Item',
+    meta: { count: created.length, zone: defaultZone, location: defaultLocation },
+    ip: req.ip
+  });
+
+  return res.status(201).json({ count: created.length, items: created });
+}
+
 export async function updateCustody(req, res) {
   const location = String(req.body.location || '').trim();
   const tagNumber = String(req.body.tagNumber || '').trim();

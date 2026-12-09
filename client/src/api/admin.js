@@ -4,6 +4,7 @@ export const securityApi = {
   queue: search =>
     apiRequest(`/security/queue${search ? `?search=${encodeURIComponent(search)}` : ''}`),
   logWalkIn: payload => apiRequest('/security/walk-in', { method: 'POST', body: payload }),
+  logWalkInBatch: payload => apiRequest('/security/walk-in/batch', { method: 'POST', body: payload }),
   receiveItem: (id, payload) =>
     apiRequest(`/security/items/${id}/receive`, { method: 'POST', body: payload }),
   updateCustody: (id, payload) =>

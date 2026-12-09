@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Download, KeyRound, Package, Plus, Printer, QrCode as QrIcon, Shield } from 'lucide-react';
+import { CheckCircle2, Download, KeyRound, Layers, Package, Plus, Printer, QrCode as QrIcon, Shield, Trash2 } from 'lucide-react';
 import { securityApi } from '../api/admin.js';
 import { metaApi } from '../api/items.js';
 import { getItemThumb } from '../utils/itemImages.js';
@@ -21,6 +21,13 @@ export default function SecurityPage() {
   const [tagNumber, setTagNumber] = useState('');
   const [notes, setNotes] = useState('');
   const [walkInOpen, setWalkInOpen] = useState(false);
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchZone, setBatchZone] = useState('Academic Block');
+  const [batchLocation, setBatchLocation] = useState('Main Desk Sweep Bin');
+  const [batchRows, setBatchRows] = useState([
+    { title: '', category: 'Electronics', color: 'Black', tagNumber: '' },
+    { title: '', category: 'Books', color: 'Blue', tagNumber: '' }
+  ]);
   const [walkIn, setWalkIn] = useState({
     title: '',
     category: 'Electronics',
@@ -91,6 +98,28 @@ export default function SecurityPage() {
     }
   }
 
+  async function handleBatchSubmit(e) {
+    e.preventDefault();
+    const validRows = batchRows.filter(r => r.title.trim());
+    if (validRows.length === 0) {
+      toast.warning('Enter at least one item title.');
+      return;
+    }
+    try {
+      const res = await securityApi.logWalkInBatch({
+        zone: batchZone,
+        location: batchLocation,
+        items: validRows
+      });
+      toast.success(`Logged ${res.count} sweep item(s) into custody.`);
+      setBatchOpen(false);
+      setBatchRows([{ title: '', category: 'Electronics', color: 'Black', tagNumber: '' }]);
+      await queryClient.invalidateQueries({ queryKey: ['security-queue'] });
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+
   return (
     <div className="stack-lg">
       <PageHeader
@@ -98,9 +127,12 @@ export default function SecurityPage() {
         title="Custody & Handover Queue"
         description="Log found items into custody, verify claims, and confirm 6-digit handover codes."
         actions={
-          <div className="row-sm">
+          <div className="row-sm row-wrap">
             <Button variant="accent" size="sm" onClick={() => setWalkInOpen(true)}>
-              <Plus size={16} /> Log walk-in item
+              <Plus size={16} /> Log walk-in
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setBatchOpen(true)}>
+              <Layers size={16} /> Room sweep batch
             </Button>
             <a href="/api/security/log.csv" download="security-log.csv">
               <Button variant="secondary" size="sm">
@@ -429,6 +461,113 @@ export default function SecurityPage() {
           <Button type="submit">Log item &amp; run matches</Button>
         </form>
       </Modal>
+      <Modal
+        open={batchOpen}
+        onClose={() => setBatchOpen(false)}
+        title="Room / Event Sweep Batch Intake"
+      >
+        <form className="stack-md" onSubmit={handleBatchSubmit}>
+          <div className="row-sm">
+            <Select
+              label="Sweep campus zone"
+              value={batchZone}
+              onChange={e => setBatchZone(e.target.value)}
+              options={meta?.zones?.map(z => z.name) || ['Academic Block', 'Library', 'Main Gate']}
+            />
+            <Input
+              label="Custody bin / shelf"
+              value={batchLocation}
+              onChange={e => setBatchLocation(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="stack-sm" style={{ maxHeight: 280, overflowY: 'auto' }}>
+            {batchRows.map((row, idx) => (
+              <div
+                key={idx}
+                className="stack-xs"
+                style={{
+                  padding: 'var(--space-3)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--surface-2)',
+                  border: '1px solid var(--border)'
+                }}
+              >
+                <div className="row-between">
+                  <strong className="text-xs">Item #{idx + 1}</strong>
+                  {batchRows.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setBatchRows(r => r.filter((_, i) => i !== idx))}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--danger)' }}
+                      aria-label="Remove row"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+                <Input
+                  placeholder="Item title (e.g. TI-84 Calculator)"
+                  value={row.title}
+                  onChange={e =>
+                    setBatchRows(prev =>
+                      prev.map((r, i) => (i === idx ? { ...r, title: e.target.value } : r))
+                    )
+                  }
+                />
+                <div className="row-xs">
+                  <Select
+                    value={row.category}
+                    onChange={e =>
+                      setBatchRows(prev =>
+                        prev.map((r, i) => (i === idx ? { ...r, category: e.target.value } : r))
+                      )
+                    }
+                    options={meta?.categories?.map(c => c.name) || ['Electronics', 'Books', 'Other']}
+                  />
+                  <Select
+                    value={row.color}
+                    onChange={e =>
+                      setBatchRows(prev =>
+                        prev.map((r, i) => (i === idx ? { ...r, color: e.target.value } : r))
+                      )
+                    }
+                    options={meta?.colors || ['Black', 'Blue', 'Silver']}
+                  />
+                  <Input
+                    placeholder="Tag #"
+                    value={row.tagNumber}
+                    onChange={e =>
+                      setBatchRows(prev =>
+                        prev.map((r, i) => (i === idx ? { ...r, tagNumber: e.target.value } : r))
+                      )
+                    }
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="row-between">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                setBatchRows(r => [
+                  ...r,
+                  { title: '', category: 'Electronics', color: 'Black', tagNumber: '' }
+                ])
+              }
+            >
+              <Plus size={14} /> Add row
+            </Button>
+            <Button type="submit">Log batch into custody</Button>
+          </div>
+        </form>
+      </Modal>
+
       <Modal
         open={Boolean(stickerTarget)}
         onClose={() => setStickerTarget(null)}

@@ -179,5 +179,16 @@ describe('Phase 8 role gating, security desk, and admin analytics', () => {
       .send({ neighbors: ['Library', 'Cafeteria'] });
     expect(editedZone.status).toBe(200);
     expect(editedZone.body.zone.neighbors).toEqual(['Library', 'Cafeteria']);
+
+    const batchRes = await security.post('/api/security/walk-in/batch').send({
+      zone: 'Academic Block',
+      location: 'Exam Sweep Bin',
+      items: [
+        { title: 'TI-84 Calculator', category: 'Electronics', color: 'Black', tagNumber: 'SW-1' },
+        { title: 'Blue Water Bottle', category: 'Bottle', color: 'Blue', tagNumber: 'SW-2' }
+      ]
+    });
+    expect(batchRes.status).toBe(201);
+    expect(batchRes.body.count).toBe(2);
   });
 });

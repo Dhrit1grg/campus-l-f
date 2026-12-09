@@ -9,6 +9,7 @@ router.use(requireAuth, requireRole('security', 'admin'));
 
 router.get('/queue', securityController.getQueue);
 router.post('/walk-in', securityController.logWalkInItem);
+router.post('/walk-in/batch', securityController.logWalkInBatch);
 router.post('/items/:id/receive', securityController.receiveItem);
 router.patch('/items/:id/custody', securityController.updateCustody);
 router.post('/claims/:id/handover', securityController.securityHandover);
