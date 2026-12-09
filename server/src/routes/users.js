@@ -14,6 +14,9 @@ router.post('/me/avatar', uploadPhotos.single('avatar'), userController.uploadAv
 router.post('/me/password', validate(changePasswordSchema), userController.changePassword);
 router.get('/me/saved', userController.listSavedItems);
 router.post('/me/saved/:itemId', userController.toggleSavedItem);
+router.get('/me/alerts', userController.listSavedAlerts);
+router.post('/me/alerts', userController.createSavedAlert);
+router.delete('/me/alerts/:alertId', userController.deleteSavedAlert);
 router.delete('/me', userController.deleteAccount);
 
 export default router;

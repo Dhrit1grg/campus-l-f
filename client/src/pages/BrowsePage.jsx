@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { LayoutGrid, List, Plus, X } from 'lucide-react';
+import { BellRing, LayoutGrid, List, Plus, X } from 'lucide-react';
+import { authApi } from '../api/auth.js';
 import { itemsApi, metaApi } from '../api/items.js';
+import { useToast } from '../context/ToastContext.jsx';
 import { useDebounce } from '../hooks/useDebounce.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { ItemCard } from '../components/items/ItemCard.jsx';
@@ -17,6 +19,7 @@ import {
 } from '../components/ui/index.js';
 
 export default function BrowsePage() {
+  const { toast } = useToast();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState(params.get('search') || '');
   const [type, setType] = useState(params.get('type') || 'all');
@@ -105,6 +108,23 @@ export default function BrowsePage() {
       clear: () => setSearch('')
     }
   ].filter(Boolean);
+
+  const canSaveAlert =
+    type !== 'all' || category !== 'all' || zone !== 'all' || Boolean(debouncedSearch);
+
+  async function handleSaveAlert() {
+    try {
+      await authApi.createSavedAlert({
+        query: debouncedSearch,
+        type,
+        category,
+        zone
+      });
+      toast.success('Search alert saved! We will notify you when matching items are posted.');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
 
   return (
     <div className="stack-lg">
@@ -278,6 +298,11 @@ export default function BrowsePage() {
               <Button variant="ghost" size="sm" onClick={clearAll}>
                 Clear all
               </Button>
+              {canSaveAlert && (
+                <Button variant="secondary" size="sm" onClick={handleSaveAlert}>
+                  <BellRing size={14} /> Save alert
+                </Button>
+              )}
             </div>
           )}
         </div>

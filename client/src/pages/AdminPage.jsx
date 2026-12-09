@@ -80,6 +80,7 @@ export default function AdminPage() {
   const [broadcastBody, setBroadcastBody] = useState('');
   const [broadcastBusy, setBroadcastBusy] = useState(false);
   const [editMeta, setEditMeta] = useState(null);
+  const [inspectUserId, setInspectUserId] = useState(null);
   const debouncedSearch = useDebounce(userSearch, 250);
   const debouncedItemSearch = useDebounce(itemSearch, 250);
 
@@ -97,6 +98,11 @@ export default function AdminPage() {
     queryKey: ['admin-users', usersPage, debouncedSearch],
     queryFn: () => adminApi.users(usersPage, debouncedSearch),
     enabled: tab === 'users'
+  });
+  const { data: inspectedData, isLoading: loadingInspect } = useQuery({
+    queryKey: ['admin-user-activity', inspectUserId],
+    queryFn: () => adminApi.userActivity(inspectUserId),
+    enabled: Boolean(inspectUserId)
   });
   const { data: flagsData } = useQuery({
     queryKey: ['admin-flags', flagsPage],
@@ -566,6 +572,13 @@ export default function AdminPage() {
                     <span className="text-xs text-muted">{u.email}</span>
                   </div>
                   <div className="row-sm row-wrap">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setInspectUserId(u._id)}
+                    >
+                      Inspect
+                    </Button>
                     <Select
                       value={u.role}
                       onChange={e => updateUser(u._id, { role: e.target.value })}
@@ -815,6 +828,92 @@ export default function AdminPage() {
             </div>
           </form>
         )}
+      </Modal>
+
+      <Modal
+        open={Boolean(inspectUserId)}
+        onClose={() => setInspectUserId(null)}
+        title={`User activity${inspectedData?.user ? ` — ${inspectedData.user.name}` : ''}`}
+      >
+        {loadingInspect ? (
+          <Skeleton height={140} />
+        ) : inspectedData ? (
+          <div className="stack-md">
+            <div className="stack-xs text-sm">
+              <strong>{inspectedData.user.email}</strong>
+              <span className="text-xs text-muted">
+                Role: {inspectedData.user.role} · Status: {inspectedData.user.status}
+              </span>
+            </div>
+
+            <div className="stack-xs">
+              <span className="cmd-section-title">
+                Reports ({inspectedData.items.length})
+              </span>
+              {inspectedData.items.length === 0 ? (
+                <span className="text-xs text-muted">No reports posted.</span>
+              ) : (
+                <div className="stack-xs" style={{ maxHeight: 150, overflowY: 'auto' }}>
+                  {inspectedData.items.map(it => (
+                    <Link
+                      key={it._id}
+                      to={`/app/items/${it._id}`}
+                      onClick={() => setInspectUserId(null)}
+                      className="row-between text-xs"
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: 'var(--radius-sm)',
+                        background: 'var(--surface-2)'
+                      }}
+                    >
+                      <span>
+                        <strong>{it.title}</strong> · {it.zone}
+                      </span>
+                      <Badge variant="neutral">{it.status}</Badge>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="stack-xs">
+              <span className="cmd-section-title">
+                Claims ({inspectedData.claims.length})
+              </span>
+              {inspectedData.claims.length === 0 ? (
+                <span className="text-xs text-muted">No claims submitted.</span>
+              ) : (
+                <div className="stack-xs" style={{ maxHeight: 130, overflowY: 'auto' }}>
+                  {inspectedData.claims.map(cl => (
+                    <Link
+                      key={cl._id}
+                      to={`/app/claims/${cl._id}`}
+                      onClick={() => setInspectUserId(null)}
+                      className="row-between text-xs"
+                      style={{
+                        padding: '6px 8px',
+                        borderRadius: 'var(--radius-sm)',
+                        background: 'var(--surface-2)'
+                      }}
+                    >
+                      <span>{cl.item?.title || 'Item'}</span>
+                      <Badge variant="neutral">{cl.status}</Badge>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="stack-xs">
+              <span className="cmd-section-title">
+                Flags filed ({inspectedData.flags.length})
+              </span>
+              {inspectedData.flags.length === 0 && (
+                <span className="text-xs text-muted">No moderation flags filed.</span>
+              )}
+            </div>
+          </div>
+        ) : null}
       </Modal>
     </div>
   );

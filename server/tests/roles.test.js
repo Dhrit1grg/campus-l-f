@@ -136,9 +136,16 @@ describe('Phase 8 role gating, security desk, and admin analytics', () => {
 
     const updatedCustody = await security
       .patch(`/api/security/items/${itemId}/custody`)
-      .send({ location: 'Vault Locker 2', tagNumber: 'SEC-902' });
+      .send({ location: 'Vault Locker 2', tagNumber: 'SEC-902', notes: 'Battery dead' });
     expect(updatedCustody.status).toBe(200);
     expect(updatedCustody.body.item.custody.tagNumber).toBe('SEC-902');
+    expect(updatedCustody.body.item.custody.notes).toBe('Battery dead');
+
+    const usersList = await admin.get('/api/admin/users');
+    const targetUserId = usersList.body.data[0]._id;
+    const activityRes = await admin.get(`/api/admin/users/${targetUserId}/activity`);
+    expect(activityRes.status).toBe(200);
+    expect(activityRes.body.user._id).toBe(targetUserId);
 
     const allItems = await admin.get('/api/admin/items');
     expect(allItems.status).toBe(200);

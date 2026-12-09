@@ -124,6 +124,25 @@ describe('Phase 4 items, meta, photos, and privateDetails privacy', () => {
     expect(save2.status).toBe(200);
     expect(save2.body.saved).toBe(false);
 
+    // Saved search alerts CRUD
+    const alertRes = await user.post('/api/users/me/alerts').send({
+      query: 'airpods',
+      type: 'found',
+      category: 'Electronics',
+      zone: 'Library'
+    });
+    expect(alertRes.status).toBe(201);
+    expect(alertRes.body.alerts).toHaveLength(1);
+    const alertId = alertRes.body.alerts[0]._id;
+
+    const alertsList = await user.get('/api/users/me/alerts');
+    expect(alertsList.status).toBe(200);
+    expect(alertsList.body.alerts).toHaveLength(1);
+
+    const deletedAlert = await user.delete(`/api/users/me/alerts/${alertId}`);
+    expect(deletedAlert.status).toBe(200);
+    expect(deletedAlert.body.alerts).toHaveLength(0);
+
     // Expiry job
     await Item.updateOne({ _id: id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     const exp = await runExpiryJob();

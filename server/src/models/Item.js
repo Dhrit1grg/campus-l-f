@@ -45,6 +45,7 @@ const itemSchema = new mongoose.Schema(
       },
       location: { type: String, default: '', maxlength: 100 },
       tagNumber: { type: String, default: '', maxlength: 40 },
+      notes: { type: String, default: '', maxlength: 400 },
       receivedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
       receivedAt: { type: Date, default: null }
     },

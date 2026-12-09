@@ -17,6 +17,7 @@ export default function SecurityPage() {
   const [receiveTarget, setReceiveTarget] = useState(null);
   const [location, setLocation] = useState('Main Desk Shelf A');
   const [tagNumber, setTagNumber] = useState('');
+  const [notes, setNotes] = useState('');
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [walkIn, setWalkIn] = useState({
     title: '',
@@ -50,14 +51,15 @@ export default function SecurityPage() {
     e.preventDefault();
     try {
       if (receiveTarget.custody?.state === 'at_security_desk') {
-        await securityApi.updateCustody(receiveTarget._id, { location, tagNumber });
-        toast.success('Custody location updated.');
+        await securityApi.updateCustody(receiveTarget._id, { location, tagNumber, notes });
+        toast.success('Custody details updated.');
       } else {
-        await securityApi.receiveItem(receiveTarget._id, { location, tagNumber });
+        await securityApi.receiveItem(receiveTarget._id, { location, tagNumber, notes });
         toast.success('Item logged into security desk custody.');
       }
       setReceiveTarget(null);
       setTagNumber('');
+      setNotes('');
       await queryClient.invalidateQueries({ queryKey: ['security-queue'] });
     } catch (err) {
       toast.error(err.message);
@@ -211,10 +213,28 @@ export default function SecurityPage() {
                             #{item.custody.tagNumber}
                           </Badge>
                         )}
+                        {item.custody?.state === 'at_security_desk' &&
+                          item.custody?.receivedAt &&
+                          (() => {
+                            const days = Math.floor(
+                              (Date.now() - new Date(item.custody.receivedAt).getTime()) / 86400000
+                            );
+                            if (days < 14) return null;
+                            return (
+                              <Badge variant={days >= 30 ? 'danger' : 'warning'}>
+                                {days}d in custody
+                              </Badge>
+                            );
+                          })()}
                       </div>
                       <span className="text-xs text-muted">
                         {item.category} · {item.zone} · Reported by {item.reportedBy?.name || 'User'}
                       </span>
+                      {item.custody?.notes && (
+                        <span className="text-xs text-muted">
+                          Shift note: <strong>{item.custody.notes}</strong>
+                        </span>
+                      )}
                     </div>
                   </div>
                   {item.custody?.state !== 'at_security_desk' ? (
@@ -224,6 +244,7 @@ export default function SecurityPage() {
                       onClick={() => {
                         setLocation('Main Desk Shelf A');
                         setTagNumber('');
+                        setNotes('');
                         setReceiveTarget(item);
                       }}
                     >
@@ -236,6 +257,7 @@ export default function SecurityPage() {
                       onClick={() => {
                         setLocation(item.custody?.location || 'Main Desk Shelf A');
                         setTagNumber(item.custody?.tagNumber || '');
+                        setNotes(item.custody?.notes || '');
                         setReceiveTarget(item);
                       }}
                     >
@@ -325,6 +347,14 @@ export default function SecurityPage() {
             placeholder="e.g. SEC-104"
             value={tagNumber}
             onChange={e => setTagNumber(e.target.value)}
+          />
+          <Input
+            label="Internal shift note (optional)"
+            multiline
+            rows={2}
+            placeholder="e.g. Kept in locked drawer 2; charger missing"
+            value={notes}
+            onChange={e => setNotes(e.target.value)}
           />
           <Button type="submit">Log custody</Button>
         </form>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderKanban, Plus } from 'lucide-react';
+import { BellRing, FolderKanban, Plus, Trash2 } from 'lucide-react';
 import { authApi } from '../api/auth.js';
 import { itemsApi } from '../api/items.js';
 import { useToast } from '../context/ToastContext.jsx';
@@ -22,9 +22,14 @@ export default function MyReportsPage() {
     queryKey: ['saved-items'],
     queryFn: authApi.savedItems
   });
+  const { data: alertsData, isLoading: loadingAlerts } = useQuery({
+    queryKey: ['saved-alerts'],
+    queryFn: authApi.savedAlerts
+  });
 
   const allItems = data?.items || [];
   const savedItems = savedData?.items || [];
+  const alerts = alertsData?.alerts || [];
   const items =
     tab === 'saved'
       ? savedItems
@@ -34,7 +39,17 @@ export default function MyReportsPage() {
           if (tab === 'closed') return ['returned', 'closed', 'expired'].includes(item.status);
           return true;
         });
-  const busyLoading = tab === 'saved' ? loadingSaved : isLoading;
+  const busyLoading = tab === 'saved' ? loadingSaved : tab === 'alerts' ? loadingAlerts : isLoading;
+
+  async function removeAlert(alertId) {
+    try {
+      await authApi.deleteSavedAlert(alertId);
+      await queryClient.invalidateQueries({ queryKey: ['saved-alerts'] });
+      toast.info('Search alert removed.');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
 
   async function act(id, action, msg) {
     try {
@@ -79,11 +94,73 @@ export default function MyReportsPage() {
           {
             key: 'saved',
             label: `Saved (${savedItems.length})`
+          },
+          {
+            key: 'alerts',
+            label: `Alerts (${alerts.length})`
           }
         ]}
         activeKey={tab}
         onChange={setTab}
       />
+
+      {tab === 'alerts' && !busyLoading && (
+        <div className="stack-sm">
+          {alerts.length === 0 ? (
+            <EmptyState
+              icon={<BellRing size={22} />}
+              title="No search alerts yet"
+              description="Filter or search in Browse and click “Save alert” to get notified when matching items are posted."
+              action={
+                <Link to="/app/browse">
+                  <Button>Browse reports</Button>
+                </Link>
+              }
+            />
+          ) : (
+            alerts.map(a => {
+              const qs = new URLSearchParams();
+              if (a.query) qs.set('search', a.query);
+              if (a.type && a.type !== 'all') qs.set('type', a.type);
+              if (a.category && a.category !== 'all') qs.set('category', a.category);
+              if (a.zone && a.zone !== 'all') qs.set('zone', a.zone);
+              return (
+                <Card key={a._id} compact>
+                  <div className="row-between row-wrap">
+                    <div className="stack-xs">
+                      <strong>{a.query ? `“${a.query}”` : 'Filtered alert'}</strong>
+                      <span className="text-xs text-muted">
+                        {[
+                          a.type !== 'all' ? `Type: ${a.type}` : null,
+                          a.category !== 'all' ? a.category : null,
+                          a.zone !== 'all' ? a.zone : null
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || 'All campus reports'}
+                      </span>
+                    </div>
+                    <div className="row-xs">
+                      <Link to={`/app/browse?${qs.toString()}`}>
+                        <Button size="sm" variant="secondary">
+                          View matches
+                        </Button>
+                      </Link>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Delete alert"
+                        onClick={() => removeAlert(a._id)}
+                      >
+                        <Trash2 size={15} />
+                      </Button>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })
+          )}
+        </div>
+      )}
 
       {busyLoading && (
         <div className="grid-responsive">
@@ -95,7 +172,7 @@ export default function MyReportsPage() {
         </div>
       )}
 
-      {!busyLoading && items.length === 0 && (
+      {tab !== 'alerts' && !busyLoading && items.length === 0 && (
         <EmptyState
           icon={<FolderKanban size={22} />}
           title={
@@ -118,7 +195,7 @@ export default function MyReportsPage() {
         />
       )}
 
-      {!busyLoading && items.length > 0 && (
+      {tab !== 'alerts' && !busyLoading && items.length > 0 && (
         <div className="grid-responsive">
           {items.map(item => (
             <ItemCard

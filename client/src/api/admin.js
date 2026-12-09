@@ -26,6 +26,7 @@ export const adminApi = {
   broadcast: payload => apiRequest('/admin/broadcast', { method: 'POST', body: payload }),
   users: (page = 1, search = '') =>
     apiRequest(`/admin/users?page=${page}${search ? `&search=${encodeURIComponent(search)}` : ''}`),
+  userActivity: id => apiRequest(`/admin/users/${id}/activity`),
   updateUser: (id, payload) =>
     apiRequest(`/admin/users/${id}`, { method: 'PATCH', body: payload }),
   flags: (page = 1) => apiRequest(`/admin/flags?page=${page}`),

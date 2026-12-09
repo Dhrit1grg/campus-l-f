@@ -214,6 +214,34 @@ export async function updateUser(req, res) {
   return res.json({ user });
 }
 
+export async function inspectUser(req, res) {
+  const user = await User.findById(req.params.id)
+    .select('name email role status department createdAt lastLoginAt')
+    .lean();
+  if (!user) throw new ApiError(404, 'USER_NOT_FOUND', 'User not found.');
+
+  const [items, claims, flags] = await Promise.all([
+    Item.find({ reportedBy: user._id })
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .select('title type category zone status createdAt')
+      .lean(),
+    Claim.find({ claimant: user._id })
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .populate('item', 'title zone status')
+      .select('status createdAt item')
+      .lean(),
+    Report.find({ reporter: user._id })
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .select('reason details status targetId createdAt')
+      .lean()
+  ]);
+
+  return res.json({ user, items, claims, flags });
+}
+
 export async function listFlags(req, res) {
   const page = Math.max(1, Number(req.query.page || 1));
   const pageSize = 20;

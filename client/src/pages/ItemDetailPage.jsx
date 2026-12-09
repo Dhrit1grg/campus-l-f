@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { Bookmark, CheckCircle2, Edit3, Flag, MapPin, MessageSquare, Share2, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
+import { Bookmark, CheckCircle2, Edit3, Flag, MapPin, MessageSquare, Printer, Share2, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
 import { authApi } from '../api/auth.js';
 import { itemsApi } from '../api/items.js';
 import { matchesApi } from '../api/matches.js';
@@ -37,6 +37,7 @@ export default function ItemDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState({ title: '', description: '', brand: '', exactLocationNote: '' });
   const [claimOpen, setClaimOpen] = useState(false);
+  const [flyerOpen, setFlyerOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const { data, isLoading, isError, error } = useQuery({
@@ -197,6 +198,9 @@ export default function ItemDetailPage() {
           <div className="row-sm">
             <Button variant={isSaved ? 'primary' : 'secondary'} size="sm" onClick={handleToggleSave}>
               <Bookmark size={16} /> {isSaved ? 'Saved' : 'Save'}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setFlyerOpen(true)}>
+              <Printer size={16} /> Flyer
             </Button>
             <Button variant="secondary" size="sm" onClick={handleShare}>
               <Share2 size={16} /> Share
@@ -394,6 +398,70 @@ export default function ItemDetailPage() {
         {lightboxUrl && (
           <img src={lightboxUrl} alt={item.title} style={{ width: '100%', borderRadius: 8 }} />
         )}
+      </Modal>
+
+      <Modal open={flyerOpen} onClose={() => setFlyerOpen(false)} title="Printable campus flyer">
+        <div
+          className="stack-md"
+          style={{
+            padding: 'var(--space-5)',
+            border: '2px solid var(--ink)',
+            borderRadius: 'var(--radius-md)',
+            background: '#fff',
+            color: '#1C1B18'
+          }}
+        >
+          <div
+            style={{
+              padding: '8px 12px',
+              background: item.type === 'lost' ? '#C2492F' : '#1E7A57',
+              color: '#fff',
+              fontFamily: 'var(--font-display)',
+              fontWeight: 700,
+              fontSize: '1.1rem',
+              letterSpacing: '0.08em',
+              textAlign: 'center',
+              borderRadius: 6
+            }}
+          >
+            {item.type === 'lost' ? 'LOST ITEM ON CAMPUS' : 'FOUND ITEM ON CAMPUS'}
+          </div>
+          {(photos[0]?.url || photos[0]?.thumbUrl) && (
+            <img
+              src={photos[0]?.url || photos[0]?.thumbUrl}
+              alt={item.title}
+              style={{ width: '100%', maxHeight: 220, objectFit: 'cover', borderRadius: 8 }}
+            />
+          )}
+          <div className="stack-xs">
+            <h2 style={{ margin: 0, color: '#1C1B18' }}>{item.title}</h2>
+            <p style={{ margin: 0, fontSize: '0.9rem', color: '#4A463E' }}>
+              <strong>Zone:</strong> {item.zone} · <strong>Category:</strong> {item.category} ·{' '}
+              <strong>Color:</strong> {item.color}
+            </p>
+            <p style={{ margin: 0, fontSize: '0.9rem', color: '#1C1B18' }}>{item.description}</p>
+          </div>
+          <div
+            style={{
+              padding: '8px 10px',
+              background: '#FAF8F4',
+              border: '1px solid #E2DDD2',
+              borderRadius: 6,
+              fontSize: '0.78rem',
+              wordBreak: 'break-all'
+            }}
+          >
+            Report link: {window.location.href}
+          </div>
+          <div className="row-between">
+            <Button variant="secondary" onClick={() => setFlyerOpen(false)}>
+              Close
+            </Button>
+            <Button onClick={() => window.print()}>
+              <Printer size={16} /> Print / Save PDF
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       <Modal

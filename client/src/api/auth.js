@@ -13,5 +13,8 @@ export const authApi = {
   changePassword: payload => apiRequest('/users/me/password', { method: 'POST', body: payload }),
   savedItems: () => apiRequest('/users/me/saved'),
   toggleSavedItem: itemId => apiRequest(`/users/me/saved/${itemId}`, { method: 'POST' }),
+  savedAlerts: () => apiRequest('/users/me/alerts'),
+  createSavedAlert: payload => apiRequest('/users/me/alerts', { method: 'POST', body: payload }),
+  deleteSavedAlert: alertId => apiRequest(`/users/me/alerts/${alertId}`, { method: 'DELETE' }),
   deleteAccount: () => apiRequest('/users/me', { method: 'DELETE' })
 };

@@ -26,6 +26,18 @@ const userSchema = new mongoose.Schema(
     },
     status: { type: String, enum: ['active', 'suspended'], default: 'active', index: true },
     savedItems: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Item' }], default: [] },
+    savedAlerts: {
+      type: [
+        {
+          query: { type: String, trim: true, maxlength: 80, default: '' },
+          type: { type: String, enum: ['all', 'lost', 'found'], default: 'all' },
+          category: { type: String, trim: true, default: 'all' },
+          zone: { type: String, trim: true, default: 'all' },
+          createdAt: { type: Date, default: Date.now }
+        }
+      ],
+      default: []
+    },
     lastLoginAt: { type: Date, default: null },
     failedLoginAttempts: { type: Number, default: 0, select: false },
     lockUntil: { type: Date, default: null, select: false },

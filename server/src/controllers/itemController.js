@@ -1,6 +1,8 @@
 import Item from '../models/Item.js';
 import Claim from '../models/Claim.js';
 import Report from '../models/Report.js';
+import User from '../models/User.js';
+import { notifyUser } from '../services/notifier.js';
 import { rankMatches, scorePair } from '../services/matcher.js';
 import { runMatchesForItem } from '../services/matchRunner.js';
 import { deletePhotoSet, processUploadedPhotos } from '../services/imageService.js';
@@ -194,6 +196,37 @@ export async function createItem(req, res) {
     });
     const saved = await populated(Item.findById(item._id).select('+privateDetails'));
     await runMatchesForItem(saved).catch(() => {});
+
+    // Trigger saved search alerts
+    const haystack = `${saved.title} ${saved.description} ${saved.brand || ''}`.toLowerCase();
+    User.find({
+      _id: { $ne: req.userId },
+      status: 'active',
+      'savedAlerts.0': { $exists: true }
+    })
+      .select('savedAlerts')
+      .lean()
+      .then(subscribers => {
+        for (const sub of subscribers) {
+          const hit = (sub.savedAlerts || []).find(a => {
+            if (a.type !== 'all' && a.type !== saved.type) return false;
+            if (a.category !== 'all' && a.category !== saved.category) return false;
+            if (a.zone !== 'all' && a.zone !== saved.zone) return false;
+            if (a.query && !haystack.includes(a.query.toLowerCase())) return false;
+            return true;
+          });
+          if (hit) {
+            notifyUser({
+              userId: sub._id,
+              type: 'match_found',
+              title: 'Search alert match',
+              body: `New ${saved.type} report “${saved.title}” in ${saved.zone} matches your saved alert.`,
+              link: `/app/items/${saved._id}`
+            }).catch(() => {});
+          }
+        }
+      })
+      .catch(() => {});
     const candidates = await Item.find({
       type: saved.type === 'lost' ? 'found' : 'lost',
       status: 'open'

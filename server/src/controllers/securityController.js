@@ -38,6 +38,7 @@ export async function getQueue(req, res) {
 export async function receiveItem(req, res) {
   const location = String(req.body.location || '').trim();
   const tagNumber = String(req.body.tagNumber || '').trim();
+  const notes = String(req.body.notes || '').trim().slice(0, 400);
   if (!location) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Custody shelf or desk location is required.');
   }
@@ -49,6 +50,7 @@ export async function receiveItem(req, res) {
         'custody.state': 'at_security_desk',
         'custody.location': location,
         'custody.tagNumber': tagNumber,
+        'custody.notes': notes,
         'custody.receivedBy': req.userId,
         'custody.receivedAt': new Date()
       }
@@ -124,13 +126,20 @@ export async function logWalkInItem(req, res) {
 export async function updateCustody(req, res) {
   const location = String(req.body.location || '').trim();
   const tagNumber = String(req.body.tagNumber || '').trim();
+  const notes = String(req.body.notes || '').trim().slice(0, 400);
   if (!location) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'Custody shelf or desk location is required.');
   }
 
   const item = await Item.findOneAndUpdate(
     { _id: req.params.id, 'custody.state': 'at_security_desk' },
-    { $set: { 'custody.location': location, 'custody.tagNumber': tagNumber } },
+    {
+      $set: {
+        'custody.location': location,
+        'custody.tagNumber': tagNumber,
+        'custody.notes': notes
+      }
+    },
     { returnDocument: 'after' }
   );
   if (!item) throw new ApiError(404, 'REPORT_NOT_FOUND', 'Custody item not found.');

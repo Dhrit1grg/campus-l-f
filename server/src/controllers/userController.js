@@ -111,3 +111,41 @@ export async function toggleSavedItem(req, res) {
     savedIds: user.savedItems.map(id => String(id))
   });
 }
+
+export async function listSavedAlerts(req, res) {
+  const user = await User.findById(req.userId).select('savedAlerts').lean();
+  if (!user) throw new ApiError(404, 'USER_NOT_FOUND', 'Account not found.');
+  return res.json({ alerts: user.savedAlerts || [] });
+}
+
+export async function createSavedAlert(req, res) {
+  const query = String(req.body.query || '').trim().slice(0, 80);
+  const type = ['lost', 'found'].includes(req.body.type) ? req.body.type : 'all';
+  const category = String(req.body.category || 'all').trim() || 'all';
+  const zone = String(req.body.zone || 'all').trim() || 'all';
+
+  if (!query && type === 'all' && category === 'all' && zone === 'all') {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Add a keyword or filter before saving an alert.');
+  }
+
+  const user = await User.findById(req.userId).select('savedAlerts');
+  if (!user) throw new ApiError(404, 'USER_NOT_FOUND', 'Account not found.');
+
+  user.savedAlerts = [
+    { query, type, category, zone, createdAt: new Date() },
+    ...(user.savedAlerts || [])
+  ].slice(0, 15);
+  await user.save();
+
+  return res.status(201).json({ alerts: user.savedAlerts });
+}
+
+export async function deleteSavedAlert(req, res) {
+  const user = await User.findById(req.userId).select('savedAlerts');
+  if (!user) throw new ApiError(404, 'USER_NOT_FOUND', 'Account not found.');
+  user.savedAlerts = (user.savedAlerts || []).filter(
+    a => String(a._id) !== String(req.params.alertId)
+  );
+  await user.save();
+  return res.json({ alerts: user.savedAlerts });
+}

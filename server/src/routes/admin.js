@@ -13,6 +13,7 @@ router.get('/items', adminController.listAllItems);
 router.post('/items/:id/status', adminController.updateItemStatus);
 router.post('/broadcast', adminController.broadcastAnnouncement);
 router.get('/users', adminController.listUsers);
+router.get('/users/:id/activity', adminController.inspectUser);
 router.patch('/users/:id', adminController.updateUser);
 router.get('/flags', adminController.listFlags);
 router.post('/items/:id/hide', adminController.toggleItemVisibility);
