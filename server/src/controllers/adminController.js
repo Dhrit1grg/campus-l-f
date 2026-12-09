@@ -325,3 +325,68 @@ export async function listAuditLogs(req, res) {
 
   return res.json({ data, page, pageSize, total });
 }
+
+function csvCell(val) {
+  return `"${String(val ?? '').replace(/"/g, '""')}"`;
+}
+
+export async function exportCsv(req, res) {
+  const kind = req.query.type === 'claims' ? 'claims' : 'items';
+  if (kind === 'claims') {
+    const claims = await Claim.find()
+      .sort({ createdAt: -1 })
+      .limit(1000)
+      .populate('claimant', 'name email')
+      .populate('item', 'title zone category status')
+      .lean();
+    const header = 'claimId,status,itemTitle,zone,category,claimantName,claimantEmail,createdAt,handoverAt\n';
+    const rows = claims
+      .map(c =>
+        [
+          c._id,
+          c.status,
+          c.item?.title || '',
+          c.item?.zone || '',
+          c.item?.category || '',
+          c.claimant?.name || '',
+          c.claimant?.email || '',
+          c.createdAt ? new Date(c.createdAt).toISOString() : '',
+          c.handoverAt ? new Date(c.handoverAt).toISOString() : ''
+        ]
+          .map(csvCell)
+          .join(',')
+      )
+      .join('\n');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="findly-claims-export.csv"');
+    return res.send(header + rows);
+  }
+
+  const items = await Item.find()
+    .sort({ createdAt: -1 })
+    .limit(1000)
+    .populate('reportedBy', 'name email')
+    .lean();
+  const header = 'itemId,type,status,title,category,color,zone,custodyState,reportedBy,createdAt\n';
+  const rows = items
+    .map(i =>
+      [
+        i._id,
+        i.type,
+        i.status,
+        i.title,
+        i.category,
+        i.color,
+        i.zone,
+        i.custody?.state || 'with_finder',
+        i.reportedBy?.email || '',
+        i.createdAt ? new Date(i.createdAt).toISOString() : ''
+      ]
+        .map(csvCell)
+        .join(',')
+    )
+    .join('\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="findly-items-export.csv"');
+  return res.send(header + rows);
+}

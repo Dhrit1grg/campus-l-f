@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CheckCircle2, Flag, Megaphone, Package, Shield, Users } from 'lucide-react';
+import { BarChart3, CheckCircle2, Download, Edit3, Flag, Megaphone, Package, Shield, Users } from 'lucide-react';
 import { adminApi } from '../api/admin.js';
 import { useDebounce } from '../hooks/useDebounce.js';
 import { useToast } from '../context/ToastContext.jsx';
@@ -12,6 +12,7 @@ import {
   Button,
   Card,
   Input,
+  Modal,
   Pagination,
   Select,
   Skeleton,
@@ -78,6 +79,7 @@ export default function AdminPage() {
   const [broadcastTitle, setBroadcastTitle] = useState('');
   const [broadcastBody, setBroadcastBody] = useState('');
   const [broadcastBusy, setBroadcastBusy] = useState(false);
+  const [editMeta, setEditMeta] = useState(null);
   const debouncedSearch = useDebounce(userSearch, 250);
   const debouncedItemSearch = useDebounce(itemSearch, 250);
 
@@ -172,12 +174,53 @@ export default function AdminPage() {
     }
   }
 
+  async function saveMetaEdit(e) {
+    e.preventDefault();
+    if (!editMeta) return;
+    try {
+      if (editMeta.kind === 'zone') {
+        const neighbors = Array.isArray(editMeta.neighbors) ? editMeta.neighbors : [];
+        await adminApi.updateZone(editMeta.doc._id, {
+          name: editMeta.name.trim(),
+          neighbors,
+          order: Number(editMeta.order || 0)
+        });
+        await queryClient.invalidateQueries({ queryKey: ['admin-zones'] });
+      } else {
+        await adminApi.updateCategory(editMeta.doc._id, {
+          name: editMeta.name.trim(),
+          order: Number(editMeta.order || 0)
+        });
+        await queryClient.invalidateQueries({ queryKey: ['admin-categories'] });
+      }
+      await queryClient.invalidateQueries({ queryKey: ['meta'] });
+      toast.success(`${editMeta.kind === 'zone' ? 'Zone' : 'Category'} updated.`);
+      setEditMeta(null);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+
   return (
     <div className="stack-lg">
       <PageHeader
         eyebrow="ADMINISTRATION"
         title="Campus Admin Console"
         description="Analytics, all reports, moderation queue, user roles, announcements, and audit logs."
+        actions={
+          <div className="row-xs row-wrap">
+            <a href="/api/admin/export.csv?type=items" download="findly-items-export.csv">
+              <Button variant="secondary" size="sm">
+                <Download size={15} /> Export Items CSV
+              </Button>
+            </a>
+            <a href="/api/admin/export.csv?type=claims" download="findly-claims-export.csv">
+              <Button variant="secondary" size="sm">
+                <Download size={15} /> Export Claims CSV
+              </Button>
+            </a>
+          </div>
+        }
       />
 
       <Tabs
@@ -569,28 +612,48 @@ export default function AdminPage() {
               </form>
               <div className="stack-xs">
                 {(zonesData?.data || []).map(z => (
-                  <div
-                    key={z._id}
-                    className="row-between"
-                    style={{
-                      padding: '6px 10px',
-                      borderRadius: 'var(--radius-sm)',
-                      background: 'var(--surface-2)'
-                    }}
-                  >
-                    <span className="text-sm">{z.name}</span>
-                    <Button
-                      size="sm"
-                      variant={z.active !== false ? 'secondary' : 'ghost'}
-                      onClick={async () => {
-                        await adminApi.updateZone(z._id, { active: z.active === false });
-                        await queryClient.invalidateQueries({ queryKey: ['admin-zones'] });
-                        await queryClient.invalidateQueries({ queryKey: ['meta'] });
-                        toast.success(`Zone ${z.active === false ? 'enabled' : 'disabled'}.`);
-                      }}
-                    >
-                      {z.active !== false ? 'Active' : 'Disabled'}
-                    </Button>
+                  <div key={z._id} className="admin-meta-row">
+                    <div className="stack-xs" style={{ minWidth: 0 }}>
+                      <strong className="text-sm">{z.name}</strong>
+                      {z.neighbors?.length > 0 && (
+                        <div className="row-xs row-wrap">
+                          {z.neighbors.map(n => (
+                            <Badge key={n} variant="neutral">
+                              {n}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div className="row-xs">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setEditMeta({
+                            kind: 'zone',
+                            doc: z,
+                            name: z.name,
+                            neighbors: z.neighbors || [],
+                            order: z.order || 0
+                          })
+                        }
+                      >
+                        <Edit3 size={14} /> Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={z.active !== false ? 'success' : 'secondary'}
+                        onClick={async () => {
+                          await adminApi.updateZone(z._id, { active: z.active === false });
+                          await queryClient.invalidateQueries({ queryKey: ['admin-zones'] });
+                          await queryClient.invalidateQueries({ queryKey: ['meta'] });
+                          toast.success(`Zone ${z.active === false ? 'enabled' : 'disabled'}.`);
+                        }}
+                      >
+                        {z.active !== false ? 'Active' : 'Disabled'}
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -611,28 +674,37 @@ export default function AdminPage() {
               </form>
               <div className="stack-xs">
                 {(catsData?.data || []).map(c => (
-                  <div
-                    key={c._id}
-                    className="row-between"
-                    style={{
-                      padding: '6px 10px',
-                      borderRadius: 'var(--radius-sm)',
-                      background: 'var(--surface-2)'
-                    }}
-                  >
-                    <span className="text-sm">{c.name}</span>
-                    <Button
-                      size="sm"
-                      variant={c.active !== false ? 'secondary' : 'ghost'}
-                      onClick={async () => {
-                        await adminApi.updateCategory(c._id, { active: c.active === false });
-                        await queryClient.invalidateQueries({ queryKey: ['admin-categories'] });
-                        await queryClient.invalidateQueries({ queryKey: ['meta'] });
-                        toast.success(`Category ${c.active === false ? 'enabled' : 'disabled'}.`);
-                      }}
-                    >
-                      {c.active !== false ? 'Active' : 'Disabled'}
-                    </Button>
+                  <div key={c._id} className="admin-meta-row">
+                    <strong className="text-sm">{c.name}</strong>
+                    <div className="row-xs">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setEditMeta({
+                            kind: 'category',
+                            doc: c,
+                            name: c.name,
+                            neighbors: [],
+                            order: c.order || 0
+                          })
+                        }
+                      >
+                        <Edit3 size={14} /> Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={c.active !== false ? 'success' : 'secondary'}
+                        onClick={async () => {
+                          await adminApi.updateCategory(c._id, { active: c.active === false });
+                          await queryClient.invalidateQueries({ queryKey: ['admin-categories'] });
+                          await queryClient.invalidateQueries({ queryKey: ['meta'] });
+                          toast.success(`Category ${c.active === false ? 'enabled' : 'disabled'}.`);
+                        }}
+                      >
+                        {c.active !== false ? 'Active' : 'Disabled'}
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -683,6 +755,67 @@ export default function AdminPage() {
           />
         </div>
       )}
+
+      <Modal
+        open={Boolean(editMeta)}
+        onClose={() => setEditMeta(null)}
+        title={`Edit ${editMeta?.kind === 'zone' ? 'Campus Zone' : 'Category'}`}
+      >
+        {editMeta && (
+          <form className="stack-md" onSubmit={saveMetaEdit}>
+            <Input
+              label="Name"
+              value={editMeta.name}
+              onChange={e => setEditMeta(m => ({ ...m, name: e.target.value }))}
+              required
+            />
+            {editMeta.kind === 'zone' && (
+              <div className="stack-xs">
+                <span className="text-xs text-muted" style={{ fontWeight: 600 }}>
+                  Neighboring zones (click to toggle)
+                </span>
+                <div className="row-xs row-wrap">
+                  {(zonesData?.data || [])
+                    .filter(z => z._id !== editMeta.doc._id)
+                    .map(z => {
+                      const active = (editMeta.neighbors || []).includes(z.name);
+                      return (
+                        <button
+                          key={z._id}
+                          type="button"
+                          className={`pill-chip ${active ? 'pill-chip--active' : ''}`}
+                          onClick={() =>
+                            setEditMeta(m => {
+                              const curr = m.neighbors || [];
+                              const next = curr.includes(z.name)
+                                ? curr.filter(n => n !== z.name)
+                                : [...curr, z.name];
+                              return { ...m, neighbors: next };
+                            })
+                          }
+                        >
+                          {z.name}
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+            <Input
+              label="Display order"
+              type="number"
+              value={editMeta.order}
+              onChange={e => setEditMeta(m => ({ ...m, order: e.target.value }))}
+            />
+            <div className="row-between">
+              <Button type="button" variant="secondary" onClick={() => setEditMeta(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save changes</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

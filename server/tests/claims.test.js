@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import mongoose from 'mongoose';
+import sharp from 'sharp';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 
 process.env.NODE_ENV = 'test';
@@ -87,14 +88,27 @@ describe('Phase 6 claims, proof of ownership, chat, and handover', () => {
     const code = ownerApproved.body.claim.handoverCode;
     expect(code).toMatch(/^\d{6}$/);
 
-    // Chat inside claim
+    // Chat inside claim (text + photo attachment)
     const msgRes = await owner
       .post(`/api/claims/${ownerClaimId}/messages`)
       .send({ body: 'Meet at Library desk at 4pm?' });
     expect(msgRes.status).toBe(201);
 
+    const pngBuf = await sharp({
+      create: { width: 64, height: 64, channels: 3, background: { r: 242, g: 169, b: 0 } }
+    })
+      .png()
+      .toBuffer();
+
+    const photoMsg = await owner
+      .post(`/api/claims/${ownerClaimId}/messages`)
+      .field('body', 'Here is my receipt')
+      .attach('photos', pngBuf, 'receipt.png');
+    expect(photoMsg.status).toBe(201);
+    expect(photoMsg.body.message.attachments).toHaveLength(1);
+
     const msgs = await finder.get(`/api/claims/${ownerClaimId}/messages`);
-    expect(msgs.body.data).toHaveLength(1);
+    expect(msgs.body.data).toHaveLength(2);
 
     // Wrong handover code fails
     const badHandover = await finder

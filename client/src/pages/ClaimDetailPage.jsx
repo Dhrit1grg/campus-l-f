@@ -8,20 +8,22 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  ImagePlus,
   KeyRound,
   Mail,
   MapPin,
   Phone,
   Send,
   ShieldAlert,
-  Users
+  Users,
+  X
 } from 'lucide-react';
 import { claimsApi } from '../api/claims.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { getItemThumb } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
-import { Badge, Button, Card, Input, Skeleton } from '../components/ui/index.js';
+import { Badge, Button, Card, Input, Modal, Skeleton } from '../components/ui/index.js';
 
 const QUICK_PROMPTS = [
   'Can you describe a unique mark, sticker, or scratch?',
@@ -38,9 +40,13 @@ export default function ClaimDetailPage() {
   const [rejectReason, setRejectReason] = useState('');
   const [handoverCode, setHandoverCode] = useState('');
   const [messageBody, setMessageBody] = useState('');
+  const [chatPhotos, setChatPhotos] = useState([]);
+  const [chatPreviewUrls, setChatPreviewUrls] = useState([]);
+  const [lightboxUrl, setLightboxUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const chatEndRef = useRef(null);
+  const chatFileRef = useRef(null);
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['claim', id],
@@ -56,6 +62,12 @@ export default function ClaimDetailPage() {
 
   const claim = data?.claim;
   const messages = msgData?.data || [];
+
+  useEffect(() => {
+    const urls = chatPhotos.map(f => URL.createObjectURL(f));
+    setChatPreviewUrls(urls);
+    return () => urls.forEach(u => URL.revokeObjectURL(u));
+  }, [chatPhotos]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -99,10 +111,18 @@ export default function ClaimDetailPage() {
 
   async function sendChat(e) {
     e.preventDefault();
-    if (!messageBody.trim()) return;
+    if (!messageBody.trim() && chatPhotos.length === 0) return;
     try {
-      await claimsApi.sendMessage(id, messageBody.trim());
+      if (chatPhotos.length > 0) {
+        const fd = new FormData();
+        fd.append('body', messageBody.trim());
+        chatPhotos.slice(0, 2).forEach(file => fd.append('photos', file));
+        await claimsApi.sendMessage(id, fd);
+      } else {
+        await claimsApi.sendMessage(id, messageBody.trim());
+      }
       setMessageBody('');
+      setChatPhotos([]);
       await queryClient.invalidateQueries({ queryKey: ['claim-messages', id] });
     } catch (err) {
       toast.error(err.message);
@@ -237,9 +257,41 @@ export default function ClaimDetailPage() {
                       </strong>
                       {m.createdAt && <span>{format(new Date(m.createdAt), 'p')}</span>}
                     </div>
-                    <div className="text-sm" style={{ whiteSpace: 'pre-wrap' }}>
-                      {m.body}
-                    </div>
+                    {m.body && (
+                      <div className="text-sm" style={{ whiteSpace: 'pre-wrap' }}>
+                        {m.body}
+                      </div>
+                    )}
+                    {m.attachments?.length > 0 && (
+                      <div className="row-xs row-wrap" style={{ marginTop: m.body ? 6 : 0 }}>
+                        {m.attachments.map((att, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setLightboxUrl(att.url)}
+                            title="View full photo"
+                            style={{
+                              border: 'none',
+                              padding: 0,
+                              background: 'transparent',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            <img
+                              src={att.thumbUrl || att.url}
+                              alt={`Chat attachment ${idx + 1}`}
+                              style={{
+                                width: 132,
+                                height: 102,
+                                objectFit: 'cover',
+                                borderRadius: 8,
+                                border: '1px solid var(--border)'
+                              }}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -252,16 +304,8 @@ export default function ClaimDetailPage() {
                   <button
                     key={prompt}
                     type="button"
+                    className="pill-chip"
                     onClick={() => setMessageBody(prompt)}
-                    style={{
-                      border: '1px solid var(--border)',
-                      background: 'var(--surface-2)',
-                      color: 'var(--text-2)',
-                      borderRadius: 999,
-                      padding: '4px 10px',
-                      fontSize: '0.75rem',
-                      cursor: 'pointer'
-                    }}
                   >
                     {prompt}
                   </button>
@@ -270,16 +314,56 @@ export default function ClaimDetailPage() {
             )}
 
             {!['rejected', 'cancelled'].includes(claim.status) && (
-              <form className="row-sm" onSubmit={sendChat}>
-                <Input
-                  placeholder="Write a message to finder, claimant, or security…"
-                  value={messageBody}
-                  onChange={e => setMessageBody(e.target.value)}
-                />
-                <Button type="submit" aria-label="Send message">
-                  <Send size={16} /> Send
-                </Button>
-              </form>
+              <div className="chat-composer">
+                {chatPreviewUrls.length > 0 && (
+                  <div className="row-xs row-wrap">
+                    {chatPreviewUrls.map((url, idx) => (
+                      <div key={url} className="chat-thumb-preview">
+                        <img src={url} alt={`Attachment ${idx + 1}`} />
+                        <button
+                          type="button"
+                          className="chat-thumb-remove"
+                          onClick={() => setChatPhotos(p => p.filter((_, i) => i !== idx))}
+                          aria-label="Remove photo"
+                        >
+                          <X size={11} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <form className="row-sm" onSubmit={sendChat}>
+                  <input
+                    ref={chatFileRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    style={{ display: 'none' }}
+                    onChange={e => {
+                      const files = Array.from(e.target.files || []);
+                      if (files.length) setChatPhotos(p => [...p, ...files].slice(0, 2));
+                      e.target.value = '';
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => chatFileRef.current?.click()}
+                    aria-label="Attach photo"
+                    title="Attach photo (max 2)"
+                  >
+                    <ImagePlus size={16} /> Photo
+                  </Button>
+                  <Input
+                    placeholder="Write a message or attach a photo…"
+                    value={messageBody}
+                    onChange={e => setMessageBody(e.target.value)}
+                  />
+                  <Button type="submit" aria-label="Send message">
+                    <Send size={16} /> Send
+                  </Button>
+                </form>
+              </div>
             )}
           </div>
         </Card>
@@ -531,6 +615,15 @@ export default function ClaimDetailPage() {
           </div>
         </Card>
       </div>
+      <Modal open={Boolean(lightboxUrl)} onClose={() => setLightboxUrl('')} title="Chat photo">
+        {lightboxUrl && (
+          <img
+            src={lightboxUrl}
+            alt="Chat attachment"
+            style={{ width: '100%', borderRadius: 'var(--radius-md)' }}
+          />
+        )}
+      </Modal>
     </div>
   );
 }

@@ -398,10 +398,19 @@ export async function sendMessage(req, res) {
     throw new ApiError(409, 'CLAIM_CLOSED', 'Cannot send messages on a closed or rejected claim.');
   }
 
+  const bodyText = String(req.body.body || '').trim();
+  const uploadedFiles = req.files?.photos || [];
+  const uploaded = uploadedFiles.length ? await processUploadedPhotos(uploadedFiles) : [];
+
+  if (!bodyText && uploaded.length === 0) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Write a message or attach a photo.');
+  }
+
   const msg = await Message.create({
     claim: claim._id,
     sender: req.userId,
-    body: req.body.body,
+    body: bodyText,
+    attachments: uploaded.map(p => ({ url: p.url, thumbUrl: p.thumbUrl })),
     readBy: [req.userId]
   });
 
@@ -417,12 +426,13 @@ export async function sendMessage(req, res) {
   const notifyTargets = [claimantId, ownerId].filter(
     uid => uid && uid !== String(req.userId)
   );
+  const preview = bodyText || 'Sent a photo';
   for (const targetId of notifyTargets) {
     await notifyUser({
       userId: targetId,
       type: 'message',
       title: `New message on “${claim.item?.title || 'claim'}”`,
-      body: `${populated.sender?.name || 'Participant'}: ${String(req.body.body).slice(0, 90)}`,
+      body: `${populated.sender?.name || 'Participant'}: ${preview.slice(0, 90)}`,
       link: `/app/claims/${claim._id}`
     }).catch(() => {});
   }

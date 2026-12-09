@@ -160,5 +160,17 @@ describe('Phase 8 role gating, security desk, and admin analytics', () => {
     const notifs = await student.get('/api/notifications');
     expect(notifs.status).toBe(200);
     expect(notifs.body.data.some(n => n.type === 'announcement')).toBe(true);
+
+    const itemsCsv = await admin.get('/api/admin/export.csv?type=items');
+    expect(itemsCsv.status).toBe(200);
+    expect(itemsCsv.text).toContain('Silver Casio Watch');
+
+    const zonesRes = await admin.get('/api/admin/zones');
+    const firstZone = zonesRes.body.data[0];
+    const editedZone = await admin
+      .patch(`/api/admin/zones/${firstZone._id}`)
+      .send({ neighbors: ['Library', 'Cafeteria'] });
+    expect(editedZone.status).toBe(200);
+    expect(editedZone.body.zone.neighbors).toEqual(['Library', 'Cafeteria']);
   });
 });

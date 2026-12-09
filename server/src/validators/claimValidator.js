@@ -26,5 +26,5 @@ export const handoverSchema = z.object({
 });
 
 export const createMessageSchema = z.object({
-  body: z.string().trim().min(1, 'Message cannot be empty.').max(1000)
+  body: z.string().trim().max(1000).optional().default('')
 });

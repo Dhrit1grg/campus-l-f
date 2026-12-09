@@ -12,6 +12,9 @@ export const claimsApi = {
   handover: (id, code) =>
     apiRequest(`/claims/${id}/handover`, { method: 'POST', body: { code } }),
   listMessages: id => apiRequest(`/claims/${id}/messages`),
-  sendMessage: (id, body) =>
-    apiRequest(`/claims/${id}/messages`, { method: 'POST', body: { body } })
+  sendMessage: (id, payload) =>
+    apiRequest(`/claims/${id}/messages`, {
+      method: 'POST',
+      body: payload instanceof FormData ? payload : { body: payload }
+    })
 };

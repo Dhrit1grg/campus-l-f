@@ -106,6 +106,17 @@ export function TopBar({ user, unreadCount = 0 }) {
 
       <div className="row-xs">
         <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => window.dispatchEvent(new CustomEvent('findly:open-cmd'))}
+          aria-label="Open quick jump and keyboard shortcuts"
+          title="Quick jump (Ctrl+K)"
+        >
+          <span className="text-xs">Quick jump</span>
+          <kbd className="cmd-kbd">Ctrl K</kbd>
+        </Button>
+
+        <Button
           variant="ghost"
           size="sm"
           onClick={toggleTheme}

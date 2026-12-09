@@ -5,6 +5,7 @@ import { notificationsApi } from '../../api/notifications.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSocket } from '../../hooks/useSocket.js';
 import { BottomNav } from './BottomNav.jsx';
+import { CommandPalette } from './CommandPalette.jsx';
 import { Sidebar } from './Sidebar.jsx';
 import { TopBar } from './TopBar.jsx';
 import './layout.css';
@@ -38,6 +39,7 @@ export function AppShell() {
         </main>
       </div>
       <BottomNav />
+      <CommandPalette user={user} />
     </div>
   );
 }
