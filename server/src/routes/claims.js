@@ -18,6 +18,7 @@ router.get('/:id', claimController.getClaimById);
 router.post('/:id/approve', claimController.approveClaim);
 router.post('/:id/reject', validate(rejectClaimSchema), claimController.rejectClaim);
 router.post('/:id/cancel', claimController.cancelClaim);
+router.post('/:id/escalate', claimController.escalateClaim);
 router.post('/:id/handover', validate(handoverSchema), claimController.confirmHandover);
 router.get('/:id/messages', claimController.listMessages);
 router.post(

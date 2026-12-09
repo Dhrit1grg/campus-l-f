@@ -7,7 +7,7 @@ import { rankMatches, scorePair } from '../services/matcher.js';
 import { runMatchesForItem } from '../services/matchRunner.js';
 import { deletePhotoSet, processUploadedPhotos } from '../services/imageService.js';
 import { ApiError } from '../middleware/errorHandler.js';
-import { AUTO_HIDE_FLAG_THRESHOLD } from '../config/constants.js';
+import { AUTO_HIDE_FLAG_THRESHOLD, ITEM_EXPIRY_DAYS } from '../config/constants.js';
 
 const populated = query => query.populate('reportedBy', 'name').populate('claimedBy', 'name');
 
@@ -329,6 +329,19 @@ export async function deleteItem(req, res) {
     throw new ApiError(404, 'REPORT_NOT_FOUND', 'Open report not found, or you do not own it.');
   }
   return res.json({ message: 'Report removed.' });
+}
+
+export async function renewItem(req, res) {
+  const nextExpiry = new Date(Date.now() + ITEM_EXPIRY_DAYS * 86400000);
+  const item = await Item.findOneAndUpdate(
+    { _id: req.params.id, reportedBy: req.userId, status: { $in: ['open', 'expired'] } },
+    { $set: { status: 'open', expiresAt: nextExpiry, expiryRemindedAt: null } },
+    { returnDocument: 'after' }
+  );
+  if (!item) {
+    throw new ApiError(404, 'REPORT_NOT_FOUND', 'Open or expired report not found, or you do not own it.');
+  }
+  return res.json({ item: serializeItem(await populated(Item.findById(item._id)), req) });
 }
 
 export async function flagItem(req, res) {

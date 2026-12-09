@@ -46,6 +46,7 @@ router.post(
 );
 router.post('/:id/verify', itemController.verifyItem);
 router.post('/:id/close', itemController.closeItem);
+router.post('/:id/renew', itemController.renewItem);
 router.post('/:id/flag', validate(flagItemSchema), itemController.flagItem);
 router.delete('/:id', itemController.deleteItem);
 

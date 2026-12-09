@@ -34,7 +34,10 @@ const claimSchema = new mongoose.Schema(
     decidedAt: { type: Date, default: null },
     handoverCodeHash: { type: String, default: '', select: false },
     handoverCode: { type: String, default: '', select: false },
-    handoverAt: { type: Date, default: null }
+    handoverAt: { type: Date, default: null },
+    escalated: { type: Boolean, default: false, index: true },
+    escalatedAt: { type: Date, default: null },
+    escalationReason: { type: String, trim: true, maxlength: 300, default: '' }
   },
   { timestamps: true }
 );

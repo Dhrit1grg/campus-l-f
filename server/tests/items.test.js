@@ -143,10 +143,14 @@ describe('Phase 4 items, meta, photos, and privateDetails privacy', () => {
     expect(deletedAlert.status).toBe(200);
     expect(deletedAlert.body.alerts).toHaveLength(0);
 
-    // Expiry job
+    // Expiry job + quick renew
     await Item.updateOne({ _id: id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     const exp = await runExpiryJob();
     expect(exp.expired).toBe(1);
+
+    const renewed = await user.post(`/api/items/${id}/renew`);
+    expect(renewed.status).toBe(200);
+    expect(renewed.body.item.status).toBe('open');
 
     const removed = await user.delete(`/api/items/${id}`);
     expect(removed.status).toBe(200);

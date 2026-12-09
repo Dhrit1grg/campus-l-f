@@ -3,6 +3,7 @@ import Claim from '../models/Claim.js';
 import Item from '../models/Item.js';
 import Match from '../models/Match.js';
 import Message from '../models/Message.js';
+import User from '../models/User.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { logAudit } from '../services/audit.js';
 import { notifyUser } from '../services/notifier.js';
@@ -315,6 +316,51 @@ export async function cancelClaim(req, res) {
     claimId: String(claim._id),
     status: claim.status
   });
+
+  return res.json({ claim: serializeClaim(claim, req) });
+}
+
+export async function escalateClaim(req, res) {
+  const { claim } = await loadAuthorizedClaim(req.params.id, req);
+  if (['rejected', 'cancelled', 'handed_over'].includes(claim.status)) {
+    throw new ApiError(409, 'INVALID_TRANSITION', 'Closed claims cannot be escalated.');
+  }
+
+  claim.escalated = true;
+  claim.escalatedAt = new Date();
+  claim.escalationReason = String(req.body.reason || 'Requested security review').trim().slice(0, 300);
+  await claim.save();
+
+  await logAudit({
+    actor: req.userId,
+    action: 'claim.escalated',
+    entityType: 'Claim',
+    entityId: claim._id,
+    meta: { reason: claim.escalationReason },
+    ip: req.ip
+  });
+
+  emitToClaimParticipants(claim, 'claim:updated', {
+    claimId: String(claim._id),
+    status: claim.status,
+    escalated: true
+  });
+
+  User.find({ role: { $in: ['security', 'admin'] }, status: 'active' })
+    .select('_id')
+    .lean()
+    .then(staff => {
+      for (const s of staff) {
+        notifyUser({
+          userId: s._id,
+          type: 'system',
+          title: 'Claim dispute escalated',
+          body: `Security review requested on “${claim.item?.title || 'claim'}”: ${claim.escalationReason}`,
+          link: `/app/claims/${claim._id}`
+        }).catch(() => {});
+      }
+    })
+    .catch(() => {});
 
   return res.json({ claim: serializeClaim(claim, req) });
 }

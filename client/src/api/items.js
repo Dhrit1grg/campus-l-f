@@ -23,5 +23,6 @@ export const itemsApi = {
   previewMatches: draft => apiRequest('/items/matches/preview', { method: 'POST', body: draft }),
   claim: id => apiRequest(`/items/${id}/claim`, { method: 'POST' }),
   verify: id => apiRequest(`/items/${id}/verify`, { method: 'POST' }),
-  close: id => apiRequest(`/items/${id}/close`, { method: 'POST' })
+  close: id => apiRequest(`/items/${id}/close`, { method: 'POST' }),
+  renew: id => apiRequest(`/items/${id}/renew`, { method: 'POST' })
 };

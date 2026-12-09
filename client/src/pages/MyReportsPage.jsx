@@ -217,6 +217,18 @@ export default function MyReportsPage() {
                       Mark returned
                     </Button>
                   )}
+                  {(item.status === 'expired' ||
+                    (item.status === 'open' &&
+                      item.expiresAt &&
+                      new Date(item.expiresAt).getTime() - Date.now() < 7 * 86400000)) && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => act(item._id, 'renew', 'Report extended for 30 more days.')}
+                    >
+                      Renew +30d
+                    </Button>
+                  )}
                   {item.status === 'claimed' && (
                     <Link to="/app/claims">
                       <Button size="sm">Review claim</Button>

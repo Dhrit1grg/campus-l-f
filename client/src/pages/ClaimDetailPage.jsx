@@ -155,6 +155,19 @@ export default function ClaimDetailPage() {
         }
       />
 
+      {claim.escalated && (
+        <div className="alert alert--warning row-between row-wrap">
+          <div className="row-sm">
+            <ShieldAlert size={18} />
+            <span>
+              <strong>Escalated to Security Desk:</strong>{' '}
+              {claim.escalationReason || 'Security review requested.'}
+            </span>
+          </div>
+          <Badge variant="danger">Dispute escalated</Badge>
+        </div>
+      )}
+
       {claim.status === 'handed_over' && (
         <Card>
           <div className="row-sm" style={{ color: 'var(--found)' }}>
@@ -517,6 +530,22 @@ export default function ClaimDetailPage() {
                 }
               >
                 Unclaim / Cancel claim
+              </Button>
+            )}
+
+            {!claim.escalated && canRejectOrCancel && (
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={busy}
+                onClick={() =>
+                  runAction(
+                    () => claimsApi.escalate(id, 'Dispute or unresponsive party'),
+                    'Claim escalated to Campus Security & Admin.'
+                  )
+                }
+              >
+                <ShieldAlert size={15} /> Escalate to Security
               </Button>
             )}
 

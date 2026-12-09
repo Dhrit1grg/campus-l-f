@@ -9,6 +9,8 @@ export const claimsApi = {
   reject: (id, reason) =>
     apiRequest(`/claims/${id}/reject`, { method: 'POST', body: { reason } }),
   cancel: id => apiRequest(`/claims/${id}/cancel`, { method: 'POST' }),
+  escalate: (id, reason) =>
+    apiRequest(`/claims/${id}/escalate`, { method: 'POST', body: { reason } }),
   handover: (id, code) =>
     apiRequest(`/claims/${id}/handover`, { method: 'POST', body: { code } }),
   listMessages: id => apiRequest(`/claims/${id}/messages`),

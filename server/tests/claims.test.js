@@ -152,6 +152,13 @@ describe('Phase 6 claims, proof of ownership, chat, and handover', () => {
     expect(finderItem.body.itemClaims).toHaveLength(1);
     expect(finderItem.body.itemClaims[0]._id).toBe(claimId);
 
+    // Escalate dispute to security
+    const escalated = await claimant
+      .post(`/api/claims/${claimId}/escalate`)
+      .send({ reason: 'Finder not responding' });
+    expect(escalated.status).toBe(200);
+    expect(escalated.body.claim.escalated).toBe(true);
+
     // Approve then unclaim/reject because wrong claimant
     await finder.post(`/api/claims/${claimId}/approve`);
     const rejected = await finder

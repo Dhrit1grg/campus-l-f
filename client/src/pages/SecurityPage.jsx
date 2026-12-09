@@ -323,7 +323,10 @@ export default function SecurityPage() {
               <Card key={claim._id} compact>
                 <div className="row-between row-wrap">
                   <div className="stack-xs">
-                    <strong>{claim.item?.title}</strong>
+                    <div className="row-xs row-wrap">
+                      <strong>{claim.item?.title}</strong>
+                      {claim.escalated && <Badge variant="danger">Escalated</Badge>}
+                    </div>
                     <span className="text-xs text-muted">
                       Claimant: {claim.claimant?.name} · {claim.status.replace('_', ' ')}
                     </span>
@@ -352,7 +355,10 @@ export default function SecurityPage() {
               <Card key={claim._id} compact>
                 <div className="row-between row-wrap">
                   <div className="stack-xs">
-                    <strong>{claim.item?.title}</strong>
+                    <div className="row-xs row-wrap">
+                      <strong>{claim.item?.title}</strong>
+                      {claim.escalated && <Badge variant="danger">Escalated</Badge>}
+                    </div>
                     <span className="text-xs text-muted">Claimant: {claim.claimant?.name}</span>
                   </div>
                   <div className="row-sm">
