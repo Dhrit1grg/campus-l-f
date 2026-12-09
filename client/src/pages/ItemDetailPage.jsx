@@ -21,6 +21,7 @@ import {
   Select,
   Skeleton
 } from '../components/ui/index.js';
+import { QrCode } from '../components/ui/QrCode.jsx';
 
 export default function ItemDetailPage() {
   const { id } = useParams();
@@ -442,16 +443,20 @@ export default function ItemDetailPage() {
             <p style={{ margin: 0, fontSize: '0.9rem', color: '#1C1B18' }}>{item.description}</p>
           </div>
           <div
+            className="row-between"
             style={{
               padding: '8px 10px',
               background: '#FAF8F4',
               border: '1px solid #E2DDD2',
               borderRadius: 6,
-              fontSize: '0.78rem',
-              wordBreak: 'break-all'
+              gap: 'var(--space-3)'
             }}
           >
-            Report link: {window.location.href}
+            <div style={{ fontSize: '0.78rem', wordBreak: 'break-all', flex: 1 }}>
+              <strong>Scan to view or claim:</strong>
+              <div style={{ marginTop: 4 }}>{window.location.href}</div>
+            </div>
+            <QrCode value={window.location.href} size={84} alt="Flyer QR code" />
           </div>
           <div className="row-between">
             <Button variant="secondary" onClick={() => setFlyerOpen(false)}>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import {
@@ -24,6 +24,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { getItemThumb } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { Badge, Button, Card, Input, Modal, Skeleton } from '../components/ui/index.js';
+import { QrCode } from '../components/ui/QrCode.jsx';
 
 const QUICK_PROMPTS = [
   'Can you describe a unique mark, sticker, or scratch?',
@@ -33,12 +34,13 @@ const QUICK_PROMPTS = [
 
 export default function ClaimDetailPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
   const [rejectReason, setRejectReason] = useState('');
-  const [handoverCode, setHandoverCode] = useState('');
+  const [handoverCode, setHandoverCode] = useState(() => searchParams.get('handover') || '');
   const [messageBody, setMessageBody] = useState('');
   const [chatPhotos, setChatPhotos] = useState([]);
   const [chatPreviewUrls, setChatPreviewUrls] = useState([]);
@@ -569,8 +571,15 @@ export default function ClaimDetailPage() {
                     ))}
                 </div>
                 <span className="text-xs text-muted">
-                  Show this code to the finder or security desk at pickup.
+                  Show this code or let the finder/security scan the QR at pickup.
                 </span>
+                <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 4 }}>
+                  <QrCode
+                    value={`${window.location.origin}/app/claims/${claim._id}?handover=${claim.handoverCode}`}
+                    size={136}
+                    alt="Handover QR code"
+                  />
+                </div>
               </div>
             )}
 

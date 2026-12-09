@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Download, KeyRound, Package, Plus, Shield } from 'lucide-react';
+import { CheckCircle2, Download, KeyRound, Package, Plus, Printer, QrCode as QrIcon, Shield } from 'lucide-react';
 import { securityApi } from '../api/admin.js';
 import { metaApi } from '../api/items.js';
 import { getItemThumb } from '../utils/itemImages.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { Badge, Button, Card, Input, Modal, Select, Skeleton } from '../components/ui/index.js';
+import { QrCode } from '../components/ui/QrCode.jsx';
 
 export default function SecurityPage() {
   const { toast } = useToast();
@@ -15,6 +16,7 @@ export default function SecurityPage() {
   const [search, setSearch] = useState('');
   const [custodyFilter, setCustodyFilter] = useState('all');
   const [receiveTarget, setReceiveTarget] = useState(null);
+  const [stickerTarget, setStickerTarget] = useState(null);
   const [location, setLocation] = useState('Main Desk Shelf A');
   const [tagNumber, setTagNumber] = useState('');
   const [notes, setNotes] = useState('');
@@ -251,18 +253,27 @@ export default function SecurityPage() {
                       <Shield size={14} /> Receive at desk
                     </Button>
                   ) : (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        setLocation(item.custody?.location || 'Main Desk Shelf A');
-                        setTagNumber(item.custody?.tagNumber || '');
-                        setNotes(item.custody?.notes || '');
-                        setReceiveTarget(item);
-                      }}
-                    >
-                      Edit tag / shelf
-                    </Button>
+                    <div className="row-xs">
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setStickerTarget(item)}
+                      >
+                        <QrIcon size={14} /> QR sticker
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setLocation(item.custody?.location || 'Main Desk Shelf A');
+                          setTagNumber(item.custody?.tagNumber || '');
+                          setNotes(item.custody?.notes || '');
+                          setReceiveTarget(item);
+                        }}
+                      >
+                        Edit tag / shelf
+                      </Button>
+                    </div>
                   )}
                 </div>
               </Card>
@@ -417,6 +428,50 @@ export default function SecurityPage() {
           </div>
           <Button type="submit">Log item &amp; run matches</Button>
         </form>
+      </Modal>
+      <Modal
+        open={Boolean(stickerTarget)}
+        onClose={() => setStickerTarget(null)}
+        title="Printable Custody QR Tag"
+      >
+        {stickerTarget && (
+          <div
+            className="stack-md"
+            style={{
+              padding: 'var(--space-4)',
+              border: '2px dashed var(--border-strong)',
+              borderRadius: 'var(--radius-md)',
+              background: '#fff',
+              color: '#1C1B18',
+              alignItems: 'center',
+              textAlign: 'center'
+            }}
+          >
+            <strong style={{ fontFamily: 'var(--font-display)', fontSize: '1.1rem' }}>
+              FINDLY CAMPUS · SECURITY CUSTODY
+            </strong>
+            <QrCode
+              value={`${window.location.origin}/app/items/${stickerTarget._id}`}
+              size={150}
+              alt="Custody tag QR"
+            />
+            <div className="stack-xs">
+              <strong>{stickerTarget.title}</strong>
+              <span className="font-mono text-sm">
+                {stickerTarget.custody?.tagNumber
+                  ? `#${stickerTarget.custody.tagNumber}`
+                  : 'NO TAG'}{' '}
+                · {stickerTarget.custody?.location}
+              </span>
+              <span className="text-xs" style={{ color: '#4A463E' }}>
+                {stickerTarget.zone} · {stickerTarget.category}
+              </span>
+            </div>
+            <Button onClick={() => window.print()}>
+              <Printer size={16} /> Print sticker
+            </Button>
+          </div>
+        )}
       </Modal>
     </div>
   );
