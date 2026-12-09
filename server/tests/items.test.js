@@ -168,6 +168,15 @@ describe('Phase 4 items, meta, photos, and privateDetails privacy', () => {
     expect(closedOpen.status).toBe(200);
     expect(closedOpen.body.item.status).toBe('closed');
 
+    // Bulk renew & bulk close
+    const bulkRes = await user.post('/api/items/bulk').send({
+      ids: [id],
+      action: 'renew'
+    });
+    expect(bulkRes.status).toBe(200);
+    expect(bulkRes.body.updatedCount).toBe(1);
+    expect(bulkRes.body.modifiedCount).toBe(1);
+
     const removed = await user.delete(`/api/items/${id}`);
     expect(removed.status).toBe(200);
   });

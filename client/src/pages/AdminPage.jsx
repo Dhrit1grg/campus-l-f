@@ -72,6 +72,7 @@ export default function AdminPage() {
   const [itemSearch, setItemSearch] = useState('');
   const [itemStatus, setItemStatus] = useState('all');
   const [itemType, setItemType] = useState('all');
+  const [selectedItemIds, setSelectedItemIds] = useState([]);
   const [auditPage, setAuditPage] = useState(1);
   const [auditAction, setAuditAction] = useState('');
   const [zoneName, setZoneName] = useState('');
@@ -339,11 +340,69 @@ export default function AdminPage() {
             </div>
           </Card>
 
+          <Card compact>
+            <div className="row-between row-wrap">
+              <div className="row-sm">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    const visible = (allItemsData?.data || []).map(i => i._id);
+                    setSelectedItemIds(selectedItemIds.length === visible.length ? [] : visible);
+                  }}
+                >
+                  {selectedItemIds.length > 0 &&
+                  selectedItemIds.length === (allItemsData?.data || []).length
+                    ? 'Clear selection'
+                    : 'Select all on page'}
+                </Button>
+                {selectedItemIds.length > 0 && (
+                  <span className="text-xs text-muted">{selectedItemIds.length} selected</span>
+                )}
+              </div>
+              {selectedItemIds.length > 0 && (
+                <div className="row-xs row-wrap">
+                  {[
+                    { status: 'open', label: 'Reopen' },
+                    { status: 'returned', label: 'Mark returned' },
+                    { status: 'removed', label: 'Remove' }
+                  ].map(act => (
+                    <Button
+                      key={act.status}
+                      size="sm"
+                      variant={act.status === 'removed' ? 'danger' : 'secondary'}
+                      onClick={async () => {
+                        const res = await adminApi.bulkItemStatus(selectedItemIds, act.status);
+                        setSelectedItemIds([]);
+                        await queryClient.invalidateQueries({ queryKey: ['admin-items'] });
+                        await queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
+                        toast.success(`Updated ${res.modifiedCount} report(s).`);
+                      }}
+                    >
+                      {act.label}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Card>
+
           <div className="stack-sm">
             {(allItemsData?.data || []).map(item => (
               <Card key={item._id} compact>
                 <div className="row-between row-wrap">
                   <div className="row-sm" style={{ flex: 1, minWidth: 240 }}>
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${item.title}`}
+                      checked={selectedItemIds.includes(item._id)}
+                      onChange={() =>
+                        setSelectedItemIds(prev =>
+                          prev.includes(item._id) ? prev.filter(x => x !== item._id) : [...prev, item._id]
+                        )
+                      }
+                      style={{ width: 16, height: 16, cursor: 'pointer', flexShrink: 0 }}
+                    />
                     <img
                       src={getItemThumb(item)}
                       alt={item.title}
@@ -429,7 +488,10 @@ export default function AdminPage() {
           <Pagination
             page={itemsPage}
             totalPages={Math.max(1, Math.ceil((allItemsData?.total || 0) / 20))}
-            onPageChange={setItemsPage}
+            onPageChange={p => {
+              setItemsPage(p);
+              setSelectedItemIds([]);
+            }}
           />
         </div>
       )}

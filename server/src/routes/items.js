@@ -21,6 +21,7 @@ router.use(requireAuth);
 router.post('/matches/preview', validate(previewMatchesSchema), itemController.previewMatches);
 router.get('/matches/all', itemController.listAllMatches);
 router.get('/mine', itemController.listMine);
+router.post('/bulk', itemController.bulkAction);
 router.get('/', validate(listItemsQuerySchema, 'query'), itemController.listItems);
 router.post(
   '/',

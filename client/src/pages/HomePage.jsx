@@ -274,30 +274,36 @@ export default function HomePage() {
                       </Link>
                     </div>
                   ))}
-                  {matches.slice(0, 3).map(m => (
-                    <div
-                      key={m._id}
-                      className="row-between row-wrap"
-                      style={{
-                        padding: 'var(--space-3)',
-                        borderRadius: 'var(--radius-sm)',
-                        background: 'var(--surface-2)'
-                      }}
-                    >
-                      <span className="text-sm row-sm">
-                        <Sparkles size={16} color="var(--brand)" strokeWidth={1.75} />
-                        <span>
-                          <strong className="tabular">{m.score}% match</strong> ·{' '}
-                          {m.lostItem?.title}
+                  {matches.slice(0, 3).map(m => {
+                    const isLostOwner =
+                      String(m.lostItem?.reportedBy?._id || m.lostItem?.reportedBy) ===
+                      String(user?.id);
+                    const otherTitle = isLostOwner ? m.foundItem?.title : m.lostItem?.title;
+                    return (
+                      <div
+                        key={m._id}
+                        className="row-between row-wrap"
+                        style={{
+                          padding: 'var(--space-3)',
+                          borderRadius: 'var(--radius-sm)',
+                          background: 'var(--surface-2)'
+                        }}
+                      >
+                        <span className="text-sm row-sm">
+                          <Sparkles size={16} color="var(--brand)" strokeWidth={1.75} />
+                          <span>
+                            <strong className="tabular">{m.score}% match</strong> ·{' '}
+                            {otherTitle || m.foundItem?.title || m.lostItem?.title}
+                          </span>
                         </span>
-                      </span>
-                      <Link to="/app/matches">
-                        <Button size="sm" variant="secondary">
-                          View
-                        </Button>
-                      </Link>
-                    </div>
-                  ))}
+                        <Link to="/app/matches">
+                          <Button size="sm" variant="secondary">
+                            View
+                          </Button>
+                        </Link>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -309,8 +315,9 @@ export default function HomePage() {
                 <div className="row-sm text-xs">
                   <Lightbulb size={16} strokeWidth={1.75} />
                   <span>
-                    Press <kbd className="font-mono">/</kbd> to search or{' '}
-                    <kbd className="font-mono">n</kbd> to report an item.
+                    Press <kbd className="font-mono">/</kbd> to search,{' '}
+                    <kbd className="font-mono">Ctrl+K</kbd> for quick jump, or{' '}
+                    <kbd className="font-mono">G R</kbd> to report an item.
                   </span>
                 </div>
                 <Button

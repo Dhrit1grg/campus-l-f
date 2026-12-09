@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Download, KeyRound, Layers, Package, Plus, Printer, QrCode as QrIcon, Shield, Trash2 } from 'lucide-react';
+import { CheckCircle2, Download, KeyRound, Layers, Package, Plus, Printer, QrCode as QrIcon, ScanLine, Shield, Trash2 } from 'lucide-react';
 import { securityApi } from '../api/admin.js';
 import { metaApi } from '../api/items.js';
 import { getItemThumb } from '../utils/itemImages.js';
@@ -9,14 +9,17 @@ import { useToast } from '../context/ToastContext.jsx';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { Badge, Button, Card, Input, Modal, Select, Skeleton } from '../components/ui/index.js';
 import { QrCode } from '../components/ui/QrCode.jsx';
+import { QrScannerModal } from '../components/ui/QrScannerModal.jsx';
 
 export default function SecurityPage() {
   const { toast } = useToast();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const [custodyFilter, setCustodyFilter] = useState('all');
   const [receiveTarget, setReceiveTarget] = useState(null);
   const [stickerTarget, setStickerTarget] = useState(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [location, setLocation] = useState('Main Desk Shelf A');
   const [tagNumber, setTagNumber] = useState('');
   const [notes, setNotes] = useState('');
@@ -128,6 +131,9 @@ export default function SecurityPage() {
         description="Log found items into custody, verify claims, and confirm 6-digit handover codes."
         actions={
           <div className="row-sm row-wrap">
+            <Button variant="secondary" size="sm" onClick={() => setScannerOpen(true)}>
+              <ScanLine size={16} /> Scan QR
+            </Button>
             <Button variant="accent" size="sm" onClick={() => setWalkInOpen(true)}>
               <Plus size={16} /> Log walk-in
             </Button>
@@ -618,6 +624,20 @@ export default function SecurityPage() {
           </div>
         )}
       </Modal>
+      <QrScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        title="Scan Handover or Custody QR"
+        onScan={parsed => {
+          if (parsed.type === 'handover' && parsed.claimId) {
+            navigate(`/app/claims/${parsed.claimId}?handover=${encodeURIComponent(parsed.code)}`);
+          } else if (parsed.type === 'item' && parsed.itemId) {
+            navigate(`/app/items/${parsed.itemId}`);
+          } else {
+            toast.info('Scanned code did not match a Findly item or claim URL.');
+          }
+        }}
+      />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   Mail,
   MapPin,
   Phone,
+  ScanLine,
   Send,
   ShieldAlert,
   Users,
@@ -26,6 +27,7 @@ import { getItemThumb } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { Badge, Button, Card, Input, Modal, Skeleton } from '../components/ui/index.js';
 import { QrCode } from '../components/ui/QrCode.jsx';
+import { QrScannerModal } from '../components/ui/QrScannerModal.jsx';
 
 const QUICK_PROMPTS = [
   'Can you describe a unique mark, sticker, or scratch?',
@@ -46,6 +48,7 @@ export default function ClaimDetailPage() {
   const [chatPhotos, setChatPhotos] = useState([]);
   const [chatPreviewUrls, setChatPreviewUrls] = useState([]);
   const [lightboxUrl, setLightboxUrl] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
   const [typingUser, setTypingUser] = useState('');
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -666,13 +669,25 @@ export default function ClaimDetailPage() {
 
             {canReview && claim.status === 'approved' && (
               <div className="stack-sm">
-                <Input
-                  label="Enter claimant's 6-digit handover code"
-                  placeholder="123456"
-                  maxLength={6}
-                  value={handoverCode}
-                  onChange={e => setHandoverCode(e.target.value)}
-                />
+                <div className="row-sm" style={{ alignItems: 'flex-end' }}>
+                  <div style={{ flex: 1 }}>
+                    <Input
+                      label="Enter claimant's 6-digit handover code"
+                      placeholder="123456"
+                      maxLength={6}
+                      value={handoverCode}
+                      onChange={e => setHandoverCode(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setScannerOpen(true)}
+                    title="Scan claimant handover QR"
+                  >
+                    <ScanLine size={16} /> Scan QR
+                  </Button>
+                </div>
                 <Button
                   loading={busy}
                   onClick={() =>
@@ -714,6 +729,20 @@ export default function ClaimDetailPage() {
           />
         )}
       </Modal>
+
+      <QrScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        title="Scan Claimant Handover QR"
+        onScan={parsed => {
+          if (parsed.type === 'handover' && parsed.code) {
+            setHandoverCode(parsed.code);
+            toast.success('Handover code captured from QR.');
+          } else {
+            toast.warning('No 6-digit handover code found in that QR.');
+          }
+        }}
+      />
     </div>
   );
 }

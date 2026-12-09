@@ -147,6 +147,13 @@ describe('Phase 8 role gating, security desk, and admin analytics', () => {
     expect(activityRes.status).toBe(200);
     expect(activityRes.body.user._id).toBe(targetUserId);
 
+    const bulkAdmin = await admin.post('/api/admin/items/bulk').send({
+      ids: [itemId],
+      status: 'closed'
+    });
+    expect(bulkAdmin.status).toBe(200);
+    expect(bulkAdmin.body.modifiedCount).toBe(1);
+
     const allItems = await admin.get('/api/admin/items');
     expect(allItems.status).toBe(200);
     expect(allItems.body.total).toBe(1);

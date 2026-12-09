@@ -10,6 +10,7 @@ router.use(requireAuth, requireRole('admin'));
 router.get('/stats', adminController.getStats);
 router.get('/export.csv', adminController.exportCsv);
 router.get('/items', adminController.listAllItems);
+router.post('/items/bulk', adminController.bulkAdminItemStatus);
 router.post('/items/:id/status', adminController.updateItemStatus);
 router.post('/broadcast', adminController.broadcastAnnouncement);
 router.get('/users', adminController.listUsers);

@@ -13,6 +13,8 @@ export default function MyReportsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState('all');
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ['my-items'],
@@ -61,6 +63,26 @@ export default function MyReportsPage() {
     }
   }
 
+  function toggleSelect(id) {
+    setSelectedIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
+  }
+
+  async function runBulk(action, label) {
+    if (!selectedIds.length) return;
+    setBulkBusy(true);
+    try {
+      const res = await itemsApi.bulk(selectedIds, action);
+      setSelectedIds([]);
+      await queryClient.invalidateQueries({ queryKey: ['my-items'] });
+      await queryClient.invalidateQueries({ queryKey: ['items'] });
+      toast.success(`${label} (${res.modifiedCount} updated).`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   return (
     <div className="stack-lg">
       <PageHeader
@@ -101,7 +123,10 @@ export default function MyReportsPage() {
           }
         ]}
         activeKey={tab}
-        onChange={setTab}
+        onChange={next => {
+          setTab(next);
+          setSelectedIds([]);
+        }}
       />
 
       {tab === 'alerts' && !busyLoading && (
@@ -196,56 +221,117 @@ export default function MyReportsPage() {
       )}
 
       {tab !== 'alerts' && !busyLoading && items.length > 0 && (
-        <div className="grid-responsive">
-          {items.map(item => (
-            <ItemCard
-              key={item._id}
-              item={item}
-              action={
-                <div className="row-xs row-wrap">
-                  <Link to={`/app/items/${item._id}`}>
-                    <Button size="sm" variant="secondary">
-                      View
-                    </Button>
-                  </Link>
-                  {item.status === 'open' && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => act(item._id, 'close', 'Report marked returned & closed.')}
-                    >
-                      Mark returned
-                    </Button>
+        <div className="stack-md">
+          {tab !== 'saved' && (
+            <Card compact>
+              <div className="row-between row-wrap">
+                <div className="row-sm">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      setSelectedIds(
+                        selectedIds.length === items.length ? [] : items.map(i => i._id)
+                      )
+                    }
+                  >
+                    {selectedIds.length === items.length ? 'Clear selection' : 'Select all'}
+                  </Button>
+                  {selectedIds.length > 0 && (
+                    <span className="text-xs text-muted">{selectedIds.length} selected</span>
                   )}
-                  {(item.status === 'expired' ||
-                    (item.status === 'open' &&
-                      item.expiresAt &&
-                      new Date(item.expiresAt).getTime() - Date.now() < 7 * 86400000)) && (
+                </div>
+                {selectedIds.length > 0 && (
+                  <div className="row-xs row-wrap">
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => act(item._id, 'renew', 'Report extended for 30 more days.')}
+                      loading={bulkBusy}
+                      onClick={() => runBulk('close', 'Marked returned')}
+                    >
+                      Mark returned
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={bulkBusy}
+                      onClick={() => runBulk('renew', 'Extended +30d')}
                     >
                       Renew +30d
                     </Button>
-                  )}
-                  {item.status === 'claimed' && (
-                    <Link to="/app/claims">
-                      <Button size="sm">Review claim</Button>
-                    </Link>
-                  )}
-                  {item.status === 'verified' && (
                     <Button
                       size="sm"
-                      onClick={() => act(item._id, 'close', 'Report closed.')}
+                      variant="danger"
+                      loading={bulkBusy}
+                      onClick={() => runBulk('remove', 'Deleted selected')}
                     >
-                      Confirm returned
+                      Delete
                     </Button>
-                  )}
-                </div>
-              }
-            />
-          ))}
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+          <div className="grid-responsive">
+            {items.map(item => (
+              <ItemCard
+                key={item._id}
+                item={item}
+                action={
+                  <div className="row-xs row-wrap" style={{ alignItems: 'center' }}>
+                    {tab !== 'saved' && (
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${item.title}`}
+                        checked={selectedIds.includes(item._id)}
+                        onChange={() => toggleSelect(item._id)}
+                        style={{ width: 16, height: 16, cursor: 'pointer' }}
+                      />
+                    )}
+                    <Link to={`/app/items/${item._id}`}>
+                      <Button size="sm" variant="secondary">
+                        View
+                      </Button>
+                    </Link>
+                    {item.status === 'open' && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => act(item._id, 'close', 'Report marked returned & closed.')}
+                      >
+                        Mark returned
+                      </Button>
+                    )}
+                    {(item.status === 'expired' ||
+                      (item.status === 'open' &&
+                        item.expiresAt &&
+                        new Date(item.expiresAt).getTime() - Date.now() < 7 * 86400000)) && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => act(item._id, 'renew', 'Report extended for 30 more days.')}
+                      >
+                        Renew +30d
+                      </Button>
+                    )}
+                    {item.status === 'claimed' && (
+                      <Link to="/app/claims">
+                        <Button size="sm">Review claim</Button>
+                      </Link>
+                    )}
+                    {item.status === 'verified' && (
+                      <Button
+                        size="sm"
+                        onClick={() => act(item._id, 'close', 'Report closed.')}
+                      >
+                        Confirm returned
+                      </Button>
+                    )}
+                  </div>
+                }
+              />
+            ))}
+          </div>
         </div>
       )}
     </div>

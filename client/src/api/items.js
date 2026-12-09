@@ -24,5 +24,6 @@ export const itemsApi = {
   claim: id => apiRequest(`/items/${id}/claim`, { method: 'POST' }),
   verify: id => apiRequest(`/items/${id}/verify`, { method: 'POST' }),
   close: id => apiRequest(`/items/${id}/close`, { method: 'POST' }),
-  renew: id => apiRequest(`/items/${id}/renew`, { method: 'POST' })
+  renew: id => apiRequest(`/items/${id}/renew`, { method: 'POST' }),
+  bulk: (ids, action) => apiRequest('/items/bulk', { method: 'POST', body: { ids, action } })
 };

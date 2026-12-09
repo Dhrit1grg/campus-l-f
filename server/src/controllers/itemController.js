@@ -373,3 +373,42 @@ export async function flagItem(req, res) {
 
   return res.status(201).json({ message: 'Report flagged for moderation.' });
 }
+
+export async function bulkAction(req, res) {
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.slice(0, 50) : [];
+  const action = String(req.body.action || '');
+  if (!ids.length || !['close', 'renew', 'remove'].includes(action)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Provide item IDs and a valid bulk action.');
+  }
+
+  const baseFilter = {
+    _id: { $in: ids },
+    ...(req.userRole === 'admin' ? {} : { reportedBy: req.userId })
+  };
+
+  let result;
+  if (action === 'close') {
+    result = await Item.updateMany(
+      { ...baseFilter, status: { $in: ['open', 'claimed', 'verified'] } },
+      { $set: { status: 'closed', closedAt: new Date() } }
+    );
+    await Claim.updateMany(
+      { item: { $in: ids }, status: { $in: ['pending', 'proof_submitted'] } },
+      { $set: { status: 'cancelled' } }
+    );
+  } else if (action === 'renew') {
+    const nextExpiry = new Date(Date.now() + ITEM_EXPIRY_DAYS * 86400000);
+    result = await Item.updateMany(
+      { ...baseFilter, status: { $in: ['open', 'expired'] } },
+      { $set: { status: 'open', expiresAt: nextExpiry, expiryRemindedAt: null } }
+    );
+  } else {
+    result = await Item.updateMany(
+      { ...baseFilter, status: { $in: ['open', 'expired', 'closed'] } },
+      { $set: { status: 'removed' } }
+    );
+  }
+
+  const count = result.modifiedCount || 0;
+  return res.json({ updatedCount: count, modifiedCount: count });
+}

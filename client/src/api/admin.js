@@ -24,6 +24,8 @@ export const adminApi = {
   },
   updateItemStatus: (id, status) =>
     apiRequest(`/admin/items/${id}/status`, { method: 'POST', body: { status } }),
+  bulkItemStatus: (ids, status) =>
+    apiRequest('/admin/items/bulk', { method: 'POST', body: { ids, status } }),
   broadcast: payload => apiRequest('/admin/broadcast', { method: 'POST', body: payload }),
   users: (page = 1, search = '') =>
     apiRequest(`/admin/users?page=${page}${search ? `&search=${encodeURIComponent(search)}` : ''}`),

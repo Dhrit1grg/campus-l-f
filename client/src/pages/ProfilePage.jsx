@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import {
   Camera,
@@ -89,6 +89,14 @@ export default function ProfilePage() {
   const [busy, setBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    setName(user.name || '');
+    setDepartment(user.department || '');
+    setPhone(user.phone || '');
+    setPrefs(user.notificationPrefs || { email: true, inApp: true, digest: false });
+  }, [user]);
 
   async function handleAvatarFile(e) {
     const file = e.target.files?.[0];

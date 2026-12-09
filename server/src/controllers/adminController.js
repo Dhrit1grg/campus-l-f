@@ -133,6 +133,38 @@ export async function updateItemStatus(req, res) {
   return res.json({ item });
 }
 
+export async function bulkAdminItemStatus(req, res) {
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.slice(0, 50) : [];
+  const allowed = ['open', 'returned', 'closed', 'removed'];
+  const nextStatus = String(req.body.status || '');
+  if (!ids.length || !allowed.includes(nextStatus)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Provide item IDs and a valid status.');
+  }
+
+  const update = { status: nextStatus };
+  if (nextStatus === 'open') {
+    update.claimedBy = null;
+    update.claimedAt = null;
+    update.verifiedAt = null;
+    update.activeClaim = null;
+    update.closedAt = null;
+  } else if (['returned', 'closed'].includes(nextStatus)) {
+    update.closedAt = new Date();
+  }
+
+  const result = await Item.updateMany({ _id: { $in: ids } }, { $set: update });
+
+  await logAudit({
+    actor: req.userId,
+    action: 'admin.items_bulk_status',
+    entityType: 'Item',
+    meta: { count: result.modifiedCount || 0, status: nextStatus },
+    ip: req.ip
+  });
+
+  return res.json({ modifiedCount: result.modifiedCount || 0 });
+}
+
 export async function broadcastAnnouncement(req, res) {
   const title = String(req.body.title || '').trim();
   const body = String(req.body.body || '').trim();
