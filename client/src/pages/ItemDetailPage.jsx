@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import { Edit3, Flag, MapPin, Share2, ShieldAlert, Trash2 } from 'lucide-react';
+import { Bookmark, CheckCircle2, Edit3, Flag, MapPin, MessageSquare, Share2, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
+import { authApi } from '../api/auth.js';
 import { itemsApi } from '../api/items.js';
+import { matchesApi } from '../api/matches.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { getItemPhotos } from '../utils/itemImages.js';
@@ -49,7 +51,40 @@ export default function ItemDetailPage() {
   });
 
   const item = data?.item;
+  const myClaim = data?.myClaim;
+  const itemClaims = data?.itemClaims || [];
   const similar = similarData?.data || [];
+  const isOwnerPreview =
+    Boolean(item) && String(item.reportedBy?._id || item.reportedBy) === String(user?.id);
+
+  const { data: myMatchesData } = useQuery({
+    queryKey: ['my-matches-for-item', id],
+    queryFn: () => matchesApi.mine(),
+    enabled: isOwnerPreview
+  });
+
+  const { data: savedData } = useQuery({
+    queryKey: ['saved-items'],
+    queryFn: authApi.savedItems
+  });
+
+  const isSaved = (savedData?.savedIds || []).includes(String(id));
+
+  async function handleToggleSave() {
+    try {
+      const res = await authApi.toggleSavedItem(id);
+      await queryClient.invalidateQueries({ queryKey: ['saved-items'] });
+      toast.info(res.saved ? 'Saved to your watchlist.' : 'Removed from saved items.');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+
+  const itemMatches = (myMatchesData?.data || []).filter(m => {
+    const lostId = String(m.lostItem?._id || m.lostItem || '');
+    const foundId = String(m.foundItem?._id || m.foundItem || '');
+    return lostId === String(id) || foundId === String(id);
+  });
 
   if (isLoading) {
     return (
@@ -75,6 +110,7 @@ export default function ItemDetailPage() {
   }
 
   const isOwner = String(item.reportedBy?._id || item.reportedBy) === String(user?.id);
+  const isStaff = ['security', 'admin'].includes(user?.role);
   const photos = getItemPhotos(item);
 
   async function handleAction(fn, msg) {
@@ -144,10 +180,11 @@ export default function ItemDetailPage() {
   }
 
   function handleShare() {
+    const summary = `${item.type.toUpperCase()}: ${item.title} (${item.zone}) — ${window.location.href}`;
     if (navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href).catch(() => {});
+      navigator.clipboard.writeText(summary).catch(() => {});
     }
-    toast.info('Link copied to clipboard.');
+    toast.info('Share summary & link copied to clipboard.');
   }
 
   return (
@@ -158,6 +195,9 @@ export default function ItemDetailPage() {
         description={`${item.category} · ${item.color}${item.brand ? ` · ${item.brand}` : ''}`}
         actions={
           <div className="row-sm">
+            <Button variant={isSaved ? 'primary' : 'secondary'} size="sm" onClick={handleToggleSave}>
+              <Bookmark size={16} /> {isSaved ? 'Saved' : 'Save'}
+            </Button>
             <Button variant="secondary" size="sm" onClick={handleShare}>
               <Share2 size={16} /> Share
             </Button>
@@ -244,19 +284,31 @@ export default function ItemDetailPage() {
             )}
 
             <div className="row-sm row-wrap">
-              {!isOwner && item.type === 'found' && ['open', 'claimed'].includes(item.status) && (
+              {!isOwner && myClaim && (
+                <Link to={`/app/claims/${myClaim._id}`}>
+                  <Button variant="accent">
+                    <MessageSquare size={16} /> Open your claim chat
+                  </Button>
+                </Link>
+              )}
+              {!isOwner && !myClaim && item.type === 'found' && ['open', 'claimed'].includes(item.status) && (
                 <Button onClick={() => setClaimOpen(true)}>Claim this item</Button>
               )}
-              {isOwner && item.status === 'claimed' && (
-                <Button
-                  loading={busy}
-                  onClick={() =>
-                    handleAction(() => itemsApi.verify(item._id), 'Claim verified.')
-                  }
+              {!isOwner && item.type === 'lost' && item.status === 'open' && (
+                <Link
+                  to={`/app/report?type=found&category=${encodeURIComponent(item.category)}&zone=${encodeURIComponent(item.zone)}`}
                 >
-                  Verify claim
-                </Button>
+                  <Button variant="accent">I found this item</Button>
+                </Link>
               )}
+              {(isOwner || isStaff) &&
+                itemClaims.map(c => (
+                  <Link key={c._id} to={`/app/claims/${c._id}`}>
+                    <Button variant="accent">
+                      <MessageSquare size={16} /> Chat with {c.claimant?.name || 'claimant'}
+                    </Button>
+                  </Link>
+                ))}
               {isOwner && item.status === 'verified' && (
                 <Button
                   loading={busy}
@@ -269,6 +321,15 @@ export default function ItemDetailPage() {
               )}
               {isOwner && item.status === 'open' && (
                 <>
+                  <Button
+                    variant="secondary"
+                    loading={busy}
+                    onClick={() =>
+                      handleAction(() => itemsApi.close(item._id), 'Report marked returned & closed.')
+                    }
+                  >
+                    <CheckCircle2 size={16} /> Mark returned
+                  </Button>
                   <Button variant="secondary" onClick={openEditModal}>
                     <Edit3 size={16} /> Edit
                   </Button>
@@ -293,6 +354,30 @@ export default function ItemDetailPage() {
           </div>
         </Card>
       </div>
+
+      {isOwner && itemMatches.length > 0 && (
+        <section className="stack-md">
+          <div className="row-between">
+            <div className="row-xs">
+              <Sparkles size={18} color="var(--brand)" strokeWidth={1.75} />
+              <h2>Possible matches for your report</h2>
+            </div>
+            <Link to="/app/matches">
+              <Button variant="ghost" size="sm">Open Smart Picker</Button>
+            </Link>
+          </div>
+          <div className="grid-responsive">
+            {itemMatches.slice(0, 3).map(m => {
+              const target =
+                String(m.lostItem?._id || m.lostItem) === String(item._id)
+                  ? m.foundItem
+                  : m.lostItem;
+              if (!target?._id) return null;
+              return <ItemCard key={m._id} item={target} matchScore={m.score} />;
+            })}
+          </div>
+        </section>
+      )}
 
       {similar.length > 0 && (
         <section className="stack-md">

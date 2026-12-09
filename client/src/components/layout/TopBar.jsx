@@ -194,7 +194,14 @@ export function TopBar({ user, unreadCount = 0 }) {
                 <Link
                   key={n._id}
                   to={n.link || '/app/notifications'}
-                  onClick={() => setBellOpen(false)}
+                  onClick={async () => {
+                    setBellOpen(false);
+                    if (!n.readAt) {
+                      await notificationsApi.markRead(n._id).catch(() => {});
+                      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+                      queryClient.invalidateQueries({ queryKey: ['notifications-unread'] });
+                    }
+                  }}
                   style={{
                     padding: '8px 10px',
                     borderRadius: 'var(--radius-sm)',

@@ -1,38 +1,76 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Download, KeyRound, Package, Shield } from 'lucide-react';
+import { CheckCircle2, Download, KeyRound, Package, Plus, Shield } from 'lucide-react';
 import { securityApi } from '../api/admin.js';
+import { metaApi } from '../api/items.js';
 import { getItemThumb } from '../utils/itemImages.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
-import { Badge, Button, Card, Input, Modal, Skeleton } from '../components/ui/index.js';
+import { Badge, Button, Card, Input, Modal, Select, Skeleton } from '../components/ui/index.js';
 
 export default function SecurityPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
+  const [custodyFilter, setCustodyFilter] = useState('all');
   const [receiveTarget, setReceiveTarget] = useState(null);
   const [location, setLocation] = useState('Main Desk Shelf A');
   const [tagNumber, setTagNumber] = useState('');
+  const [walkInOpen, setWalkInOpen] = useState(false);
+  const [walkIn, setWalkIn] = useState({
+    title: '',
+    category: 'Electronics',
+    color: 'Black',
+    zone: 'Main Gate',
+    description: '',
+    location: 'Main Desk Shelf A',
+    tagNumber: ''
+  });
   const [codes, setCodes] = useState({});
 
+  const { data: meta } = useQuery({ queryKey: ['meta'], queryFn: metaApi.get });
   const { data, isLoading } = useQuery({
     queryKey: ['security-queue', search],
     queryFn: () => securityApi.queue(search)
   });
 
-  const items = data?.items || [];
+  const allItems = data?.items || [];
+  const items = allItems.filter(i => {
+    if (custodyFilter === 'custody') return i.custody?.state === 'at_security_desk';
+    if (custodyFilter === 'finder') return i.custody?.state !== 'at_security_desk';
+    return true;
+  });
   const claims = data?.claims || [];
-  const inCustodyCount = items.filter(i => i.custody?.state === 'at_security_desk').length;
+  const inCustodyCount = allItems.filter(i => i.custody?.state === 'at_security_desk').length;
+  const pendingReviewClaims = claims.filter(c => ['pending', 'proof_submitted'].includes(c.status));
   const approvedClaims = claims.filter(c => c.status === 'approved');
 
   async function handleReceive(e) {
     e.preventDefault();
     try {
-      await securityApi.receiveItem(receiveTarget._id, { location, tagNumber });
-      toast.success('Item logged into security desk custody.');
+      if (receiveTarget.custody?.state === 'at_security_desk') {
+        await securityApi.updateCustody(receiveTarget._id, { location, tagNumber });
+        toast.success('Custody location updated.');
+      } else {
+        await securityApi.receiveItem(receiveTarget._id, { location, tagNumber });
+        toast.success('Item logged into security desk custody.');
+      }
       setReceiveTarget(null);
       setTagNumber('');
+      await queryClient.invalidateQueries({ queryKey: ['security-queue'] });
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+
+  async function handleWalkIn(e) {
+    e.preventDefault();
+    try {
+      await securityApi.logWalkIn(walkIn);
+      toast.success('Walk-in found item logged and matched.');
+      setWalkInOpen(false);
+      setWalkIn(w => ({ ...w, title: '', description: '', tagNumber: '' }));
       await queryClient.invalidateQueries({ queryKey: ['security-queue'] });
     } catch (err) {
       toast.error(err.message);
@@ -56,11 +94,16 @@ export default function SecurityPage() {
         title="Custody & Handover Queue"
         description="Log found items into custody, verify claims, and confirm 6-digit handover codes."
         actions={
-          <a href="/api/security/log.csv" download="security-log.csv">
-            <Button variant="secondary" size="sm">
-              <Download size={16} /> Export CSV
+          <div className="row-sm">
+            <Button variant="accent" size="sm" onClick={() => setWalkInOpen(true)}>
+              <Plus size={16} /> Log walk-in item
             </Button>
-          </a>
+            <a href="/api/security/log.csv" download="security-log.csv">
+              <Button variant="secondary" size="sm">
+                <Download size={16} /> Export CSV
+              </Button>
+            </a>
+          </div>
         }
       />
 
@@ -100,11 +143,31 @@ export default function SecurityPage() {
       </div>
 
       <Card compact>
-        <Input
-          placeholder="Search by item title, tag number, or campus zone…"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-        />
+        <div className="row-sm row-wrap">
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <Input
+              placeholder="Search by item title, tag number, or campus zone…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          </div>
+          <div className="row-xs">
+            {[
+              { key: 'all', label: 'All' },
+              { key: 'custody', label: 'In custody' },
+              { key: 'finder', label: 'With finder' }
+            ].map(opt => (
+              <button
+                key={opt.key}
+                type="button"
+                className={`pill-chip ${custodyFilter === opt.key ? 'pill-chip--active' : ''}`}
+                onClick={() => setCustodyFilter(opt.key)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </Card>
 
       {isLoading ? (
@@ -131,7 +194,9 @@ export default function SecurityPage() {
                     />
                     <div className="stack-xs">
                       <div className="row-sm row-wrap">
-                        <strong>{item.title}</strong>
+                        <Link to={`/app/items/${item._id}`} className="link-inline">
+                          <strong>{item.title}</strong>
+                        </Link>
                         <Badge
                           variant={
                             item.custody?.state === 'at_security_desk' ? 'success' : 'neutral'
@@ -152,11 +217,57 @@ export default function SecurityPage() {
                       </span>
                     </div>
                   </div>
-                  {item.custody?.state !== 'at_security_desk' && (
-                    <Button size="sm" variant="secondary" onClick={() => setReceiveTarget(item)}>
+                  {item.custody?.state !== 'at_security_desk' ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setLocation('Main Desk Shelf A');
+                        setTagNumber('');
+                        setReceiveTarget(item);
+                      }}
+                    >
                       <Shield size={14} /> Receive at desk
                     </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setLocation(item.custody?.location || 'Main Desk Shelf A');
+                        setTagNumber(item.custody?.tagNumber || '');
+                        setReceiveTarget(item);
+                      }}
+                    >
+                      Edit tag / shelf
+                    </Button>
                   )}
+                </div>
+              </Card>
+            ))}
+          </section>
+
+          <section className="stack-sm">
+            <h3>Claims awaiting verification ({pendingReviewClaims.length})</h3>
+            {pendingReviewClaims.length === 0 && (
+              <Card compact>
+                <span className="text-sm text-muted">No pending claims awaiting verification.</span>
+              </Card>
+            )}
+            {pendingReviewClaims.map(claim => (
+              <Card key={claim._id} compact>
+                <div className="row-between row-wrap">
+                  <div className="stack-xs">
+                    <strong>{claim.item?.title}</strong>
+                    <span className="text-xs text-muted">
+                      Claimant: {claim.claimant?.name} · {claim.status.replace('_', ' ')}
+                    </span>
+                  </div>
+                  <Link to={`/app/claims/${claim._id}`}>
+                    <Button size="sm" variant="secondary">
+                      Open claim chat
+                    </Button>
+                  </Link>
                 </div>
               </Card>
             ))}
@@ -216,6 +327,65 @@ export default function SecurityPage() {
             onChange={e => setTagNumber(e.target.value)}
           />
           <Button type="submit">Log custody</Button>
+        </form>
+      </Modal>
+      <Modal
+        open={walkInOpen}
+        onClose={() => setWalkInOpen(false)}
+        title="Log walk-in found item"
+      >
+        <form className="stack-md" onSubmit={handleWalkIn}>
+          <Input
+            label="Item title"
+            placeholder="e.g. Silver Casio Watch"
+            value={walkIn.title}
+            onChange={e => setWalkIn(w => ({ ...w, title: e.target.value }))}
+            required
+          />
+          <div className="row-sm">
+            <Select
+              label="Category"
+              value={walkIn.category}
+              onChange={e => setWalkIn(w => ({ ...w, category: e.target.value }))}
+              options={meta?.categories?.map(c => c.name) || ['Electronics', 'Bag', 'Keys', 'Other']}
+            />
+            <Select
+              label="Color"
+              value={walkIn.color}
+              onChange={e => setWalkIn(w => ({ ...w, color: e.target.value }))}
+              options={meta?.colors || ['Black', 'White', 'Silver', 'Blue']}
+            />
+          </div>
+          <Select
+            label="Found zone"
+            value={walkIn.zone}
+            onChange={e => setWalkIn(w => ({ ...w, zone: e.target.value }))}
+            options={meta?.zones?.map(z => z.name) || ['Main Gate', 'Library', 'Cafeteria']}
+          />
+          <Input
+            label="Description"
+            multiline
+            rows={2}
+            placeholder="Condition, distinguishing marks, where it was handed in…"
+            value={walkIn.description}
+            onChange={e => setWalkIn(w => ({ ...w, description: e.target.value }))}
+            required
+          />
+          <div className="row-sm">
+            <Input
+              label="Shelf / desk location"
+              value={walkIn.location}
+              onChange={e => setWalkIn(w => ({ ...w, location: e.target.value }))}
+              required
+            />
+            <Input
+              label="Tag number (optional)"
+              placeholder="SEC-205"
+              value={walkIn.tagNumber}
+              onChange={e => setWalkIn(w => ({ ...w, tagNumber: e.target.value }))}
+            />
+          </div>
+          <Button type="submit">Log item &amp; run matches</Button>
         </form>
       </Modal>
     </div>

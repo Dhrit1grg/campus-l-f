@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { matchesApi } from '../../api/matches.js';
 import { claimsApi } from '../../api/claims.js';
-import { Avatar, Badge, Button } from '../ui/index.js';
 import { Logo } from '../ui/Logo.jsx';
 
 const navItems = [
@@ -76,9 +75,9 @@ export function Sidebar({ user, onSignOut }) {
                   <span>{item.label}</span>
                 </span>
                 {item.countKey && counts[item.countKey] > 0 && (
-                  <Badge variant="neutral" className="tabular">
+                  <span className="ui-badge ui-badge--neutral tabular">
                     {counts[item.countKey]}
-                  </Badge>
+                  </span>
                 )}
               </NavLink>
             );
@@ -127,35 +126,10 @@ export function Sidebar({ user, onSignOut }) {
           </span>
         </NavLink>
 
-        <div className="app-user-card">
-          <NavLink to="/app/profile" className="row-sm" style={{ minWidth: 0, flex: 1 }}>
-            <Avatar name={user?.name} src={user?.avatarUrl} size="sm" />
-            <div className="stack-xs" style={{ minWidth: 0 }}>
-              <strong
-                className="text-xs"
-                style={{
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                {user?.name || 'Student'}
-              </strong>
-              <div>
-                <Badge variant="neutral">{user?.role || 'user'}</Badge>
-              </div>
-            </div>
-          </NavLink>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onSignOut}
-            aria-label="Sign out"
-            title="Sign out"
-          >
-            <LogOut size={16} strokeWidth={1.75} />
-          </Button>
-        </div>
+        <button type="button" className="app-signout-btn" onClick={onSignOut}>
+          <LogOut size={16} strokeWidth={1.75} />
+          <span>Sign out</span>
+        </button>
       </div>
     </aside>
   );

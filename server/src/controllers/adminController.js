@@ -1,23 +1,32 @@
 import User from '../models/User.js';
 import Item from '../models/Item.js';
+import Claim from '../models/Claim.js';
 import Match from '../models/Match.js';
+import Notification from '../models/Notification.js';
 import Report from '../models/Report.js';
 import Zone from '../models/Zone.js';
 import Category from '../models/Category.js';
 import AuditLog from '../models/AuditLog.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { logAudit } from '../services/audit.js';
+import { emitToUser } from '../services/socket.js';
 import { ensureDefaultMeta } from './metaController.js';
 
 export async function getStats(_req, res) {
   const [
     totalUsers,
+    pendingClaims,
+    inCustodyItems,
+    openFlags,
     byTypeAndStatus,
     byZone,
     byCategory,
     matchStats
   ] = await Promise.all([
     User.countDocuments({ status: 'active' }),
+    Claim.countDocuments({ status: { $in: ['pending', 'proof_submitted', 'approved'] } }),
+    Item.countDocuments({ 'custody.state': 'at_security_desk', status: { $ne: 'removed' } }),
+    Report.countDocuments({ status: 'open' }),
     Item.aggregate([
       { $group: { _id: { type: '$type', status: '$status' }, count: { $sum: 1 } } }
     ]),
@@ -47,12 +56,117 @@ export async function getStats(_req, res) {
     totalUsers,
     totalItems,
     returnedItems,
+    pendingClaims,
+    inCustodyItems,
+    openFlags,
     returnRate: totalItems ? Math.round((returnedItems / totalItems) * 100) : 0,
     byTypeAndStatus,
     byZone,
     byCategory,
     matchStats
   });
+}
+
+export async function listAllItems(req, res) {
+  const page = Math.max(1, Number(req.query.page || 1));
+  const pageSize = 20;
+  const search = String(req.query.search || '').trim();
+  const status = String(req.query.status || '').trim();
+  const type = String(req.query.type || '').trim();
+
+  const filter = {};
+  if (status && status !== 'all') filter.status = status;
+  if (type && type !== 'all') filter.type = type;
+  if (search) {
+    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'i');
+    filter.$or = [{ title: regex }, { zone: regex }, { category: regex }];
+  }
+
+  const [total, data] = await Promise.all([
+    Item.countDocuments(filter),
+    Item.find(filter)
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .populate('reportedBy', 'name email')
+      .lean()
+  ]);
+
+  return res.json({ data, page, pageSize, total });
+}
+
+export async function updateItemStatus(req, res) {
+  const allowed = ['open', 'returned', 'closed', 'removed'];
+  const nextStatus = String(req.body.status || '');
+  if (!allowed.includes(nextStatus)) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Invalid item status.');
+  }
+
+  const update = { status: nextStatus };
+  if (nextStatus === 'open') {
+    update.claimedBy = null;
+    update.claimedAt = null;
+    update.verifiedAt = null;
+    update.activeClaim = null;
+    update.closedAt = null;
+  } else if (['returned', 'closed'].includes(nextStatus)) {
+    update.closedAt = new Date();
+  }
+
+  const item = await Item.findByIdAndUpdate(
+    req.params.id,
+    { $set: update },
+    { returnDocument: 'after' }
+  );
+  if (!item) throw new ApiError(404, 'REPORT_NOT_FOUND', 'Item not found.');
+
+  await logAudit({
+    actor: req.userId,
+    action: 'admin.item_status_updated',
+    entityType: 'Item',
+    entityId: item._id,
+    meta: { status: nextStatus },
+    ip: req.ip
+  });
+
+  return res.json({ item });
+}
+
+export async function broadcastAnnouncement(req, res) {
+  const title = String(req.body.title || '').trim();
+  const body = String(req.body.body || '').trim();
+  const link = String(req.body.link || '/app').trim();
+
+  if (title.length < 3 || body.length < 5) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Announcement title and message are required.');
+  }
+
+  const activeUsers = await User.find({ status: 'active' }).select('_id').lean();
+  const docs = activeUsers.map(u => ({
+    user: u._id,
+    type: 'announcement',
+    title,
+    body,
+    link: link || '/app'
+  }));
+
+  if (docs.length > 0) {
+    const created = await Notification.insertMany(docs);
+    created.forEach(n => {
+      emitToUser(n.user, 'notification:new', { notification: n });
+    });
+  }
+
+  await logAudit({
+    actor: req.userId,
+    action: 'admin.broadcast_sent',
+    entityType: 'Notification',
+    meta: { title, recipientCount: docs.length },
+    ip: req.ip
+  });
+
+  return res.status(201).json({ sentCount: docs.length });
 }
 
 export async function listUsers(req, res) {
@@ -72,7 +186,7 @@ export async function listUsers(req, res) {
       .sort({ createdAt: -1 })
       .skip((page - 1) * pageSize)
       .limit(pageSize)
-      .select('name email role emailVerified status createdAt lastLoginAt')
+      .select('name email role status createdAt lastLoginAt')
       .lean()
   ]);
 
@@ -83,10 +197,9 @@ export async function updateUser(req, res) {
   const user = await User.findById(req.params.id);
   if (!user) throw new ApiError(404, 'USER_NOT_FOUND', 'User not found.');
 
-  const { role, status, emailVerified } = req.body;
+  const { role, status } = req.body;
   if (role && ['user', 'security', 'admin'].includes(role)) user.role = role;
   if (status && ['active', 'suspended'].includes(status)) user.status = status;
-  if (typeof emailVerified === 'boolean') user.emailVerified = emailVerified;
   await user.save();
 
   await logAudit({
@@ -94,7 +207,7 @@ export async function updateUser(req, res) {
     action: 'admin.user_updated',
     entityType: 'User',
     entityId: user._id,
-    meta: { role: user.role, status: user.status, emailVerified: user.emailVerified },
+    meta: { role: user.role, status: user.status },
     ip: req.ip
   });
 
@@ -104,7 +217,7 @@ export async function updateUser(req, res) {
 export async function listFlags(req, res) {
   const page = Math.max(1, Number(req.query.page || 1));
   const pageSize = 20;
-  const [total, data] = await Promise.all([
+  const [total, rawFlags] = await Promise.all([
     Report.countDocuments({ status: 'open' }),
     Report.find({ status: 'open' })
       .sort({ createdAt: -1 })
@@ -113,6 +226,14 @@ export async function listFlags(req, res) {
       .populate('reporter', 'name email')
       .lean()
   ]);
+
+  const itemIds = rawFlags.map(f => f.targetId).filter(Boolean);
+  const items = await Item.find({ _id: { $in: itemIds } })
+    .select('title description type category zone status photoUrl photos flaggedCount')
+    .lean();
+  const itemMap = Object.fromEntries(items.map(i => [String(i._id), i]));
+  const data = rawFlags.map(f => ({ ...f, item: itemMap[String(f.targetId)] || null }));
+
   return res.json({ data, page, pageSize, total });
 }
 

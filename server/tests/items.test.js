@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-only-jwt-secret-key-at-least-32-chars';
 
 const { default: app } = await import('../src/app.js');
-const { clearTestOutbox, getTestOutbox } = await import('../src/services/mailer.js');
+const { clearTestOutbox } = await import('../src/services/mailer.js');
 const { runExpiryJob } = await import('../src/jobs/expireItems.js');
 const { default: Item } = await import('../src/models/Item.js');
 
@@ -32,9 +32,6 @@ beforeEach(async () => {
 async function registerVerified(email, name = 'Student') {
   const agent = request.agent(app);
   await agent.post('/api/auth/register').send({ name, email, password: 'Password1' });
-  const text = getTestOutbox().at(-1).text;
-  const token = decodeURIComponent(text.match(/token=([^\s&]+)/)[1]);
-  await agent.post('/api/auth/verify-email').send({ token });
   return agent;
 }
 
@@ -113,6 +110,19 @@ describe('Phase 4 items, meta, photos, and privateDetails privacy', () => {
     const paged = await user.get('/api/items?page=1&pageSize=5');
     expect(paged.status).toBe(200);
     expect(paged.body.total).toBe(1);
+
+    // Bookmark / saved watchlist toggle
+    const save1 = await user.post(`/api/users/me/saved/${id}`);
+    expect(save1.status).toBe(200);
+    expect(save1.body.saved).toBe(true);
+
+    const savedList = await user.get('/api/users/me/saved');
+    expect(savedList.status).toBe(200);
+    expect(savedList.body.items).toHaveLength(1);
+
+    const save2 = await user.post(`/api/users/me/saved/${id}`);
+    expect(save2.status).toBe(200);
+    expect(save2.body.saved).toBe(false);
 
     // Expiry job
     await Item.updateOne({ _id: id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });

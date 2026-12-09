@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import {
-  AlertCircle,
   ArrowRight,
   CheckCircle2,
   FileCheck2,
@@ -37,7 +36,7 @@ export default function HomePage() {
   });
   const { data: matchData } = useQuery({
     queryKey: ['my-matches'],
-    queryFn: matchesApi.mine
+    queryFn: () => matchesApi.mine()
   });
   const { data: claimData } = useQuery({
     queryKey: ['claims', 'all'],
@@ -92,21 +91,6 @@ export default function HomePage() {
           </Link>
         </div>
       </div>
-
-      {/* Email verification banner */}
-      {!user?.emailVerified && (
-        <div className="alert alert--info row-between row-wrap">
-          <div className="row-sm">
-            <AlertCircle size={18} strokeWidth={1.75} />
-            <span>Verify your campus email to post reports and submit ownership claims.</span>
-          </div>
-          <Link to="/verify-email">
-            <Button size="sm" variant="secondary">
-              Verify email
-            </Button>
-          </Link>
-        </div>
-      )}
 
       {/* 4 Stat Tiles */}
       <div className="grid-responsive grid-responsive-4">

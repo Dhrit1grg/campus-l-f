@@ -1,11 +1,12 @@
 import { randomInt } from 'node:crypto';
 import Claim from '../models/Claim.js';
 import Item from '../models/Item.js';
+import Match from '../models/Match.js';
 import Message from '../models/Message.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { logAudit } from '../services/audit.js';
 import { notifyUser } from '../services/notifier.js';
-import { emitToUser } from '../services/socket.js';
+import { emitToClaimParticipants } from '../services/socket.js';
 import { processUploadedPhotos } from '../services/imageService.js';
 import { hashToken } from '../services/tokens.js';
 
@@ -23,6 +24,17 @@ function serializeClaim(claimDoc, req) {
   }
   if (!isOwnerOrStaff && obj.item) {
     delete obj.item.privateDetails;
+  }
+  const canShareContacts = ['approved', 'handed_over'].includes(obj.status);
+  if (!canShareContacts) {
+    if (obj.claimant && typeof obj.claimant === 'object') {
+      delete obj.claimant.email;
+      delete obj.claimant.phone;
+    }
+    if (obj.item?.reportedBy && typeof obj.item.reportedBy === 'object') {
+      delete obj.item.reportedBy.email;
+      delete obj.item.reportedBy.phone;
+    }
   }
   return obj;
 }
@@ -64,7 +76,10 @@ export async function createClaim(req, res) {
   const uploaded = req.files?.proofPhotos || [];
   const proofPhotos = await processUploadedPhotos(uploaded);
 
-  const hasProof = (req.body.proofAnswers?.length || 0) > 0 || proofPhotos.length > 0;
+  const hasProof =
+    (req.body.proofAnswers?.length || 0) > 0 ||
+    proofPhotos.length > 0 ||
+    Boolean(String(req.body.note || '').trim());
   const claim = await Claim.create({
     item: item._id,
     claimant: req.userId,
@@ -109,7 +124,9 @@ export async function listClaims(req, res) {
   const myItemIds = myItems.map(i => i._id);
 
   let filter;
-  if (role === 'claimant') {
+  if (role === 'all' && ['security', 'admin'].includes(req.userRole)) {
+    filter = {};
+  } else if (role === 'claimant') {
     filter = { claimant: req.userId };
   } else if (role === 'owner') {
     filter = { item: { $in: myItemIds } };
@@ -133,11 +150,11 @@ export async function listClaims(req, res) {
 async function loadAuthorizedClaim(claimId, req) {
   const claim = await Claim.findById(claimId)
     .select('+handoverCode +handoverCodeHash')
-    .populate('claimant', 'name')
+    .populate('claimant', 'name email +phone')
     .populate({
       path: 'item',
       select: '+privateDetails',
-      populate: { path: 'reportedBy', select: 'name' }
+      populate: { path: 'reportedBy', select: 'name email +phone' }
     });
 
   if (!claim) throw new ApiError(404, 'CLAIM_NOT_FOUND', 'Claim not found.');
@@ -218,6 +235,10 @@ export async function approveClaim(req, res) {
   }).catch(() => {});
 
   const refreshed = await loadAuthorizedClaim(claim._id, req);
+  emitToClaimParticipants(refreshed.claim, 'claim:updated', {
+    claimId: String(claim._id),
+    status: refreshed.claim.status
+  });
   return res.json({ claim: serializeClaim(refreshed.claim, req) });
 }
 
@@ -226,8 +247,8 @@ export async function rejectClaim(req, res) {
   if (!isOwner && !isStaff) {
     throw new ApiError(403, 'FORBIDDEN', 'Only the item finder or security desk can reject.');
   }
-  if (!ACTIVE_CLAIM_STATUSES.includes(claim.status)) {
-    throw new ApiError(409, 'INVALID_TRANSITION', 'Only a pending claim can be rejected.');
+  if (![...ACTIVE_CLAIM_STATUSES, 'approved'].includes(claim.status)) {
+    throw new ApiError(409, 'INVALID_TRANSITION', 'Only a pending or approved claim can be rejected.');
   }
 
   claim.status = 'rejected';
@@ -238,12 +259,12 @@ export async function rejectClaim(req, res) {
 
   const remaining = await Claim.countDocuments({
     item: claim.item._id,
-    status: { $in: ACTIVE_CLAIM_STATUSES }
+    status: { $in: [...ACTIVE_CLAIM_STATUSES, 'approved'] }
   });
   if (remaining === 0) {
     await Item.updateOne(
-      { _id: claim.item._id, status: 'claimed' },
-      { $set: { status: 'open', claimedBy: null, claimedAt: null } }
+      { _id: claim.item._id, status: { $in: ['claimed', 'verified'] } },
+      { $set: { status: 'open', claimedBy: null, claimedAt: null, verifiedAt: null, activeClaim: null } }
     );
   }
 
@@ -264,8 +285,8 @@ export async function cancelClaim(req, res) {
   if (!isClaimant) {
     throw new ApiError(403, 'FORBIDDEN', 'Only the claimant can cancel this claim.');
   }
-  if (!ACTIVE_CLAIM_STATUSES.includes(claim.status)) {
-    throw new ApiError(409, 'INVALID_TRANSITION', 'Approved or closed claims cannot be cancelled.');
+  if (![...ACTIVE_CLAIM_STATUSES, 'approved'].includes(claim.status)) {
+    throw new ApiError(409, 'INVALID_TRANSITION', 'Handed-over or closed claims cannot be cancelled.');
   }
 
   claim.status = 'cancelled';
@@ -273,12 +294,12 @@ export async function cancelClaim(req, res) {
 
   const remaining = await Claim.countDocuments({
     item: claim.item._id,
-    status: { $in: ACTIVE_CLAIM_STATUSES }
+    status: { $in: [...ACTIVE_CLAIM_STATUSES, 'approved'] }
   });
   if (remaining === 0) {
     await Item.updateOne(
-      { _id: claim.item._id, status: 'claimed' },
-      { $set: { status: 'open', claimedBy: null, claimedAt: null } }
+      { _id: claim.item._id, status: { $in: ['claimed', 'verified'] } },
+      { $set: { status: 'open', claimedBy: null, claimedAt: null, verifiedAt: null, activeClaim: null } }
     );
   }
 
@@ -288,6 +309,11 @@ export async function cancelClaim(req, res) {
     entityType: 'Claim',
     entityId: claim._id,
     ip: req.ip
+  });
+
+  emitToClaimParticipants(claim, 'claim:updated', {
+    claimId: String(claim._id),
+    status: claim.status
   });
 
   return res.json({ claim: serializeClaim(claim, req) });
@@ -320,6 +346,11 @@ export async function confirmHandover(req, res) {
     }
   );
 
+  await Match.updateMany(
+    { $or: [{ foundItem: claim.item._id }, { lostItem: claim.item._id }] },
+    { $set: { status: 'confirmed' } }
+  );
+
   await logAudit({
     actor: req.userId,
     action: 'claim.handover_confirmed',
@@ -338,6 +369,10 @@ export async function confirmHandover(req, res) {
   }).catch(() => {});
 
   const refreshed = await loadAuthorizedClaim(claim._id, req);
+  emitToClaimParticipants(refreshed.claim, 'claim:updated', {
+    claimId: String(claim._id),
+    status: refreshed.claim.status
+  });
   return res.json({ claim: serializeClaim(refreshed.claim, req) });
 }
 
@@ -372,12 +407,24 @@ export async function sendMessage(req, res) {
 
   const populated = await Message.findById(msg._id).populate('sender', 'name role').lean();
 
-  const recipientId =
-    String(claim.claimant?._id || claim.claimant) === String(req.userId)
-      ? claim.item?.reportedBy?._id || claim.item?.reportedBy
-      : claim.claimant?._id || claim.claimant;
-  if (recipientId) {
-    emitToUser(recipientId, 'claim:message', { claimId: String(claim._id), message: populated });
+  emitToClaimParticipants(claim, 'claim:message', {
+    claimId: String(claim._id),
+    message: populated
+  });
+
+  const claimantId = String(claim.claimant?._id || claim.claimant || '');
+  const ownerId = String(claim.item?.reportedBy?._id || claim.item?.reportedBy || '');
+  const notifyTargets = [claimantId, ownerId].filter(
+    uid => uid && uid !== String(req.userId)
+  );
+  for (const targetId of notifyTargets) {
+    await notifyUser({
+      userId: targetId,
+      type: 'message',
+      title: `New message on “${claim.item?.title || 'claim'}”`,
+      body: `${populated.sender?.name || 'Participant'}: ${String(req.body.body).slice(0, 90)}`,
+      link: `/app/claims/${claim._id}`
+    }).catch(() => {});
   }
 
   return res.status(201).json({ message: populated });

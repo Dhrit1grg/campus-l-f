@@ -7,8 +7,7 @@ import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
-  resetPasswordSchema,
-  verifyEmailSchema
+  resetPasswordSchema
 } from '../validators/authValidator.js';
 
 const router = Router();
@@ -16,8 +15,6 @@ const router = Router();
 router.post('/register', authLimiter, validate(registerSchema), authController.register);
 router.post('/login', authLimiter, validate(loginSchema), authController.login);
 router.post('/refresh', authLimiter, authController.refresh);
-router.post('/verify-email', validate(verifyEmailSchema), authController.verifyEmail);
-router.post('/resend-verification', requireAuth, authLimiter, authController.resendVerification);
 router.post(
   '/forgot-password',
   authLimiter,
@@ -32,5 +29,6 @@ router.post(
 );
 router.get('/me', requireAuth, authController.me);
 router.post('/logout', authController.logout);
+router.post('/logout-all', requireAuth, authController.logoutAll);
 
 export default router;

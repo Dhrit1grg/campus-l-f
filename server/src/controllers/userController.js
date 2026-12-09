@@ -76,3 +76,38 @@ export async function deleteAccount(req, res) {
   clearSessionCookies(res);
   return res.json({ message: 'Your account has been deleted.' });
 }
+
+export async function listSavedItems(req, res) {
+  const user = await User.findById(req.userId)
+    .populate({
+      path: 'savedItems',
+      match: { status: { $ne: 'removed' } },
+      populate: { path: 'reportedBy', select: 'name' }
+    })
+    .lean();
+  if (!user) throw new ApiError(404, 'USER_NOT_FOUND', 'Account not found.');
+  const items = (user.savedItems || []).filter(Boolean);
+  return res.json({ items, savedIds: items.map(i => String(i._id)) });
+}
+
+export async function toggleSavedItem(req, res) {
+  const item = await Item.findOne({ _id: req.params.itemId, status: { $ne: 'removed' } }).select('_id');
+  if (!item) throw new ApiError(404, 'REPORT_NOT_FOUND', 'Item not found.');
+
+  const user = await User.findById(req.userId).select('savedItems');
+  if (!user) throw new ApiError(404, 'USER_NOT_FOUND', 'Account not found.');
+
+  const idStr = String(item._id);
+  const exists = (user.savedItems || []).some(id => String(id) === idStr);
+  if (exists) {
+    user.savedItems = user.savedItems.filter(id => String(id) !== idStr);
+  } else {
+    user.savedItems = [...(user.savedItems || []), item._id].slice(-50);
+  }
+  await user.save();
+
+  return res.json({
+    saved: !exists,
+    savedIds: user.savedItems.map(id => String(id))
+  });
+}

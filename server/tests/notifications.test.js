@@ -30,9 +30,6 @@ beforeEach(async () => {
 async function registerVerified(email, name = 'Student') {
   const agent = request.agent(app);
   const res = await agent.post('/api/auth/register').send({ name, email, password: 'Password1' });
-  const text = getTestOutbox().at(-1).text;
-  const token = decodeURIComponent(text.match(/token=([^\s&]+)/)[1]);
-  await agent.post('/api/auth/verify-email').send({ token });
   return { agent, userId: res.body.user.id };
 }
 

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'findly-shell-v1';
-const SHELL_ASSETS = ['/', '/offline.html', '/icon.svg', '/manifest.webmanifest'];
+const CACHE_NAME = 'findly-shell-v2';
+const SHELL_ASSETS = ['/', '/offline.html'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -23,6 +23,13 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request).catch(() => caches.match('/offline.html'))
+    );
+    return;
+  }
+
+  if (request.url.includes('icon.svg') || request.url.includes('manifest.webmanifest')) {
+    event.respondWith(
+      fetch(request).catch(() => caches.match(request))
     );
     return;
   }

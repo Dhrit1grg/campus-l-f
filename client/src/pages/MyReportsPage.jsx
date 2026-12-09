@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderKanban, Plus } from 'lucide-react';
+import { authApi } from '../api/auth.js';
 import { itemsApi } from '../api/items.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
@@ -17,14 +18,23 @@ export default function MyReportsPage() {
     queryKey: ['my-items'],
     queryFn: itemsApi.mine
   });
+  const { data: savedData, isLoading: loadingSaved } = useQuery({
+    queryKey: ['saved-items'],
+    queryFn: authApi.savedItems
+  });
 
   const allItems = data?.items || [];
-  const items = allItems.filter(item => {
-    if (tab === 'open') return item.status === 'open';
-    if (tab === 'claimed') return ['claimed', 'verified'].includes(item.status);
-    if (tab === 'closed') return ['returned', 'closed', 'expired'].includes(item.status);
-    return true;
-  });
+  const savedItems = savedData?.items || [];
+  const items =
+    tab === 'saved'
+      ? savedItems
+      : allItems.filter(item => {
+          if (tab === 'open') return item.status === 'open';
+          if (tab === 'claimed') return ['claimed', 'verified'].includes(item.status);
+          if (tab === 'closed') return ['returned', 'closed', 'expired'].includes(item.status);
+          return true;
+        });
+  const busyLoading = tab === 'saved' ? loadingSaved : isLoading;
 
   async function act(id, action, msg) {
     try {
@@ -65,13 +75,17 @@ export default function MyReportsPage() {
           {
             key: 'closed',
             label: `Returned / Closed (${allItems.filter(i => ['returned', 'closed', 'expired'].includes(i.status)).length})`
+          },
+          {
+            key: 'saved',
+            label: `Saved (${savedItems.length})`
           }
         ]}
         activeKey={tab}
         onChange={setTab}
       />
 
-      {isLoading && (
+      {busyLoading && (
         <div className="grid-responsive">
           {[1, 2, 3].map(n => (
             <Card key={n} compact>
@@ -81,20 +95,30 @@ export default function MyReportsPage() {
         </div>
       )}
 
-      {!isLoading && items.length === 0 && (
+      {!busyLoading && items.length === 0 && (
         <EmptyState
           icon={<FolderKanban size={22} />}
-          title={tab === 'all' ? 'You haven’t posted yet' : 'Nothing in this tab'}
-          description="Create a lost or found report in under a minute."
+          title={
+            tab === 'saved'
+              ? 'No saved items yet'
+              : tab === 'all'
+                ? 'You haven’t posted yet'
+                : 'Nothing in this tab'
+          }
+          description={
+            tab === 'saved'
+              ? 'Bookmark any report while browsing to keep track of it here.'
+              : 'Create a lost or found report in under a minute.'
+          }
           action={
-            <Link to="/app/report">
-              <Button>Report an item</Button>
+            <Link to={tab === 'saved' ? '/app/browse' : '/app/report'}>
+              <Button>{tab === 'saved' ? 'Browse reports' : 'Report an item'}</Button>
             </Link>
           }
         />
       )}
 
-      {!isLoading && items.length > 0 && (
+      {!busyLoading && items.length > 0 && (
         <div className="grid-responsive">
           {items.map(item => (
             <ItemCard
@@ -107,13 +131,19 @@ export default function MyReportsPage() {
                       View
                     </Button>
                   </Link>
-                  {item.status === 'claimed' && (
+                  {item.status === 'open' && (
                     <Button
                       size="sm"
-                      onClick={() => act(item._id, 'verify', 'Claim verified.')}
+                      variant="ghost"
+                      onClick={() => act(item._id, 'close', 'Report marked returned & closed.')}
                     >
-                      Verify claim
+                      Mark returned
                     </Button>
+                  )}
+                  {item.status === 'claimed' && (
+                    <Link to="/app/claims">
+                      <Button size="sm">Review claim</Button>
+                    </Link>
                   )}
                   {item.status === 'verified' && (
                     <Button

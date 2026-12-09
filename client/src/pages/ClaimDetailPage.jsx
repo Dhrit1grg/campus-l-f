@@ -1,12 +1,33 @@
-import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, CheckCircle2, Copy, KeyRound, Send, ShieldAlert } from 'lucide-react';
+import { format } from 'date-fns';
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  KeyRound,
+  Mail,
+  MapPin,
+  Phone,
+  Send,
+  ShieldAlert,
+  Users
+} from 'lucide-react';
 import { claimsApi } from '../api/claims.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { getItemThumb } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { Badge, Button, Card, Input, Skeleton } from '../components/ui/index.js';
+
+const QUICK_PROMPTS = [
+  'Can you describe a unique mark, sticker, or scratch?',
+  'Where and roughly when did you last have it?',
+  'Do you have a receipt or earlier photo?'
+];
 
 export default function ClaimDetailPage() {
   const { id } = useParams();
@@ -19,6 +40,7 @@ export default function ClaimDetailPage() {
   const [messageBody, setMessageBody] = useState('');
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const chatEndRef = useRef(null);
 
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['claim', id],
@@ -35,7 +57,11 @@ export default function ClaimDetailPage() {
   const claim = data?.claim;
   const messages = msgData?.data || [];
 
-  if (isLoading) return <Skeleton height={240} />;
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length]);
+
+  if (isLoading) return <Skeleton height={320} />;
   if (isError || !claim) {
     return (
       <Card>
@@ -49,12 +75,20 @@ export default function ClaimDetailPage() {
   const isStaff = ['security', 'admin'].includes(user?.role);
   const canReview = isOwner || isStaff;
   const isPending = ['pending', 'proof_submitted'].includes(claim.status);
+  const canRejectOrCancel = ['pending', 'proof_submitted', 'approved'].includes(claim.status);
 
   async function runAction(fn, msg) {
     setBusy(true);
     try {
       await fn();
-      await queryClient.invalidateQueries({ queryKey: ['claim', id] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['claim', id] }),
+        queryClient.invalidateQueries({ queryKey: ['claims'] }),
+        queryClient.invalidateQueries({ queryKey: ['item'] }),
+        queryClient.invalidateQueries({ queryKey: ['items'] }),
+        queryClient.invalidateQueries({ queryKey: ['my-items'] }),
+        queryClient.invalidateQueries({ queryKey: ['security-queue'] })
+      ]);
       toast.success(msg);
     } catch (err) {
       toast.error(err.message);
@@ -77,16 +111,31 @@ export default function ClaimDetailPage() {
 
   return (
     <div className="stack-lg">
+      <div className="row-between row-wrap">
+        <Link to="/app/claims" className="inline-link row-xs text-sm">
+          <ArrowLeft size={16} /> Back to Claims
+        </Link>
+        {claim.item?._id && (
+          <Link to={`/app/items/${claim.item._id}`} className="inline-link row-xs text-sm">
+            View item page <ExternalLink size={14} />
+          </Link>
+        )}
+      </div>
+
       <PageHeader
-        eyebrow="CLAIM DETAIL"
+        eyebrow="CLAIM & VERIFICATION CHAT"
         title={claim.item?.title || 'Claim'}
-        description={`Status: ${claim.status.replace('_', ' ')}`}
-        actions={<Badge variant="primary">{claim.status.replace('_', ' ')}</Badge>}
+        description={`Claim status: ${claim.status.replace('_', ' ')}`}
+        actions={
+          <Badge variant={claim.status === 'handed_over' || claim.status === 'approved' ? 'success' : claim.status === 'rejected' ? 'danger' : 'primary'}>
+            {claim.status.replace('_', ' ')}
+          </Badge>
+        }
       />
 
       {claim.status === 'handed_over' && (
         <Card>
-          <div className="row-sm" style={{ color: 'var(--color-success)' }}>
+          <div className="row-sm" style={{ color: 'var(--found)' }}>
             <CheckCircle2 size={24} />
             <div>
               <strong>Handover complete — Thanks for being a good human!</strong>
@@ -96,17 +145,161 @@ export default function ClaimDetailPage() {
         </Card>
       )}
 
-      <div
-        style={{
-          display: 'grid',
-          gap: 'var(--space-6)',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))'
-        }}
-      >
+      <div className="claim-chat-layout">
+        {/* Spacious Live Chat Column */}
         <Card>
           <div className="stack-md">
-            <h3>Proof of ownership</h3>
-            {claim.proofAnswers?.length ? (
+            <div
+              className="row-between row-wrap"
+              style={{
+                paddingBottom: 'var(--space-3)',
+                borderBottom: '1px solid var(--border)'
+              }}
+            >
+              <div className="row-sm">
+                {claim.item && (
+                  <img
+                    src={getItemThumb(claim.item)}
+                    alt={claim.item.title}
+                    style={{
+                      width: 48,
+                      height: 44,
+                      borderRadius: 'var(--radius-sm)',
+                      objectFit: 'cover',
+                      border: '1px solid var(--border)'
+                    }}
+                  />
+                )}
+                <div className="stack-xs">
+                  <h3 style={{ margin: 0 }}>Live verification chat</h3>
+                  <span className="row-xs text-xs text-muted">
+                    <Users size={13} />
+                    Finder ({claim.item?.reportedBy?.name || 'Reporter'}), Claimant (
+                    {claim.claimant?.name || 'Claimant'}), Security &amp; Admin
+                  </span>
+                </div>
+              </div>
+              {claim.item?.zone && (
+                <Badge variant="neutral">
+                  <MapPin size={12} /> {claim.item.zone}
+                </Badge>
+              )}
+            </div>
+
+            <div
+              className="stack-sm"
+              style={{
+                height: 'clamp(360px, 52vh, 540px)',
+                overflowY: 'auto',
+                padding: 'var(--space-4)',
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border)',
+                borderRadius: 'var(--radius-md)'
+              }}
+            >
+              {messages.length === 0 && (
+                <div className="stack-xs" style={{ margin: 'auto', textAlign: 'center', maxWidth: 360 }}>
+                  <strong className="text-sm">Start verifying ownership</strong>
+                  <span className="text-xs text-muted">
+                    Ask item-specific questions here. Campus security and admins can also join this thread at any time.
+                  </span>
+                </div>
+              )}
+              {messages.map(m => {
+                const senderId = String(m.sender?._id || m.sender || '');
+                const mine = senderId === String(user?.id);
+                const roleLabel = ['security', 'admin'].includes(m.sender?.role)
+                  ? m.sender.role === 'admin'
+                    ? 'Admin'
+                    : 'Security'
+                  : senderId === String(claim.claimant?._id || claim.claimant)
+                    ? 'Claimant'
+                    : 'Finder';
+                return (
+                  <div
+                    key={m._id}
+                    style={{
+                      alignSelf: mine ? 'flex-end' : 'flex-start',
+                      background: mine ? 'var(--ink)' : 'var(--surface)',
+                      color: mine ? 'var(--surface)' : 'var(--text)',
+                      border: mine ? 'none' : '1px solid var(--border)',
+                      padding: '10px 14px',
+                      borderRadius: 12,
+                      maxWidth: '82%'
+                    }}
+                  >
+                    <div
+                      className="row-xs text-xs"
+                      style={{ opacity: 0.78, marginBottom: 4, justifyContent: 'space-between', gap: 12 }}
+                    >
+                      <strong>
+                        {m.sender?.name || 'User'} · {roleLabel}
+                      </strong>
+                      {m.createdAt && <span>{format(new Date(m.createdAt), 'p')}</span>}
+                    </div>
+                    <div className="text-sm" style={{ whiteSpace: 'pre-wrap' }}>
+                      {m.body}
+                    </div>
+                  </div>
+                );
+              })}
+              <div ref={chatEndRef} />
+            </div>
+
+            {canReview && !['rejected', 'cancelled', 'handed_over'].includes(claim.status) && (
+              <div className="row-xs row-wrap">
+                {QUICK_PROMPTS.map(prompt => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    onClick={() => setMessageBody(prompt)}
+                    style={{
+                      border: '1px solid var(--border)',
+                      background: 'var(--surface-2)',
+                      color: 'var(--text-2)',
+                      borderRadius: 999,
+                      padding: '4px 10px',
+                      fontSize: '0.75rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {!['rejected', 'cancelled'].includes(claim.status) && (
+              <form className="row-sm" onSubmit={sendChat}>
+                <Input
+                  placeholder="Write a message to finder, claimant, or security…"
+                  value={messageBody}
+                  onChange={e => setMessageBody(e.target.value)}
+                />
+                <Button type="submit" aria-label="Send message">
+                  <Send size={16} /> Send
+                </Button>
+              </form>
+            )}
+          </div>
+        </Card>
+
+        {/* Proof, Verification Actions & Handover Column */}
+        <Card>
+          <div className="stack-md">
+            <h3>Claim details &amp; actions</h3>
+            {claim.note ? (
+              <div className="stack-xs">
+                <span className="text-xs text-muted">Claimant note</span>
+                <p className="text-sm" style={{ margin: 0 }}>{claim.note}</p>
+              </div>
+            ) : (
+              <p className="text-sm text-muted">
+                No written note attached yet — verify ownership in the live chat.
+              </p>
+            )}
+
+            {claim.proofAnswers?.length > 0 && (
               <div className="stack-sm">
                 {claim.proofAnswers.map((pa, idx) => (
                   <div key={idx} className="stack-xs">
@@ -115,20 +308,45 @@ export default function ClaimDetailPage() {
                   </div>
                 ))}
               </div>
-            ) : (
-              <p className="text-sm text-muted">No proof answers provided.</p>
             )}
-            {claim.note && <p className="text-sm">Note: {claim.note}</p>}
+
+            {claim.proofPhotos?.length > 0 && (
+              <div className="stack-xs">
+                <span className="text-xs text-muted">Supporting proof photos</span>
+                <div className="row-sm row-wrap">
+                  {claim.proofPhotos.map((photo, idx) => {
+                    const fullUrl = photo?.url || photo;
+                    const thumbUrl = photo?.thumbUrl || fullUrl;
+                    return (
+                      <a key={idx} href={fullUrl} target="_blank" rel="noreferrer">
+                        <img
+                          src={thumbUrl}
+                          alt={`Proof ${idx + 1}`}
+                          style={{
+                            width: 96,
+                            height: 76,
+                            objectFit: 'cover',
+                            borderRadius: 'var(--radius-sm)',
+                            border: '1px solid var(--border)'
+                          }}
+                        />
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {canReview && claim.item?.privateDetails && (
               <div
                 style={{
                   padding: 'var(--space-3)',
                   borderRadius: 'var(--radius-sm)',
-                  background: 'var(--color-primary-soft)'
+                  background: 'var(--brand-tint)',
+                  border: '1px solid var(--brand)'
                 }}
               >
-                <div className="row-xs text-xs" style={{ fontWeight: 700, color: 'var(--color-primary)' }}>
+                <div className="row-xs text-xs" style={{ fontWeight: 700, color: 'var(--ink)' }}>
                   <ShieldAlert size={14} /> YOUR PRIVATE DETAIL
                 </div>
                 <p className="text-sm" style={{ marginTop: 4 }}>
@@ -137,38 +355,82 @@ export default function ClaimDetailPage() {
               </div>
             )}
 
-            {canReview && isPending && (
+            {(claim.status === 'approved' || claim.status === 'handed_over') && (
+              <div
+                className="stack-xs"
+                style={{
+                  padding: 'var(--space-3)',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--surface-2)',
+                  border: '1px solid var(--border)'
+                }}
+              >
+                <span className="text-xs text-muted" style={{ fontWeight: 700 }}>
+                  COORDINATE PICKUP
+                </span>
+                {(() => {
+                  const counterparty = isClaimant ? claim.item?.reportedBy : claim.claimant;
+                  if (!counterparty) return null;
+                  return (
+                    <div className="stack-xs text-sm">
+                      <strong>{counterparty.name}</strong>
+                      {counterparty.email && (
+                        <span className="row-xs text-xs text-muted">
+                          <Mail size={13} /> {counterparty.email}
+                        </span>
+                      )}
+                      {counterparty.phone && (
+                        <span className="row-xs text-xs text-muted">
+                          <Phone size={13} /> {counterparty.phone}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+
+            {canReview && canRejectOrCancel && (
               <div className="stack-sm">
-                <Button
-                  loading={busy}
-                  onClick={() => runAction(() => claimsApi.approve(id), 'Claim approved! Handover code issued.')}
-                >
-                  Approve claim
-                </Button>
+                {isPending && (
+                  <Button
+                    loading={busy}
+                    onClick={() => runAction(() => claimsApi.approve(id), 'Claim approved! Handover code issued.')}
+                  >
+                    Approve claim
+                  </Button>
+                )}
                 <div className="row-sm">
                   <Input
-                    placeholder="Rejection reason (optional)"
+                    placeholder="Reason (optional)"
                     value={rejectReason}
                     onChange={e => setRejectReason(e.target.value)}
                   />
                   <Button
                     variant="danger"
                     loading={busy}
-                    onClick={() => runAction(() => claimsApi.reject(id, rejectReason), 'Claim rejected.')}
+                    onClick={() =>
+                      runAction(
+                        () => claimsApi.reject(id, rejectReason),
+                        'Claim rejected and item reopened.'
+                      )
+                    }
                   >
-                    Reject
+                    {claim.status === 'approved' ? 'Unclaim / Reject' : 'Reject'}
                   </Button>
                 </div>
               </div>
             )}
 
-            {isClaimant && isPending && (
+            {isClaimant && canRejectOrCancel && (
               <Button
                 variant="secondary"
                 loading={busy}
-                onClick={() => runAction(() => claimsApi.cancel(id), 'Claim cancelled.')}
+                onClick={() =>
+                  runAction(() => claimsApi.cancel(id), 'Claim cancelled and item reopened.')
+                }
               >
-                Cancel claim
+                Unclaim / Cancel claim
               </Button>
             )}
 
@@ -247,60 +509,25 @@ export default function ClaimDetailPage() {
                 </Button>
               </div>
             )}
-          </div>
-        </Card>
 
-        <Card>
-          <div className="stack-md">
-            <h3>Claim chat</h3>
-            <div
-              className="stack-sm"
-              style={{
-                maxHeight: 280,
-                overflowY: 'auto',
-                padding: 'var(--space-2)',
-                background: 'var(--color-surface-muted)',
-                borderRadius: 'var(--radius-sm)'
-              }}
-            >
-              {messages.length === 0 && (
-                <span className="text-xs text-muted">Coordinate pickup location & time here.</span>
-              )}
-              {messages.map(m => {
-                const mine = String(m.sender?._id || m.sender) === String(user?.id);
-                return (
-                  <div
-                    key={m._id}
-                    style={{
-                      alignSelf: mine ? 'flex-end' : 'flex-start',
-                      background: mine ? 'var(--color-primary)' : 'var(--color-surface)',
-                      color: mine ? '#fff' : 'var(--color-text)',
-                      padding: '8px 12px',
-                      borderRadius: 10,
-                      maxWidth: '85%'
-                    }}
-                  >
-                    <div className="text-xs" style={{ opacity: 0.75 }}>
-                      {m.sender?.name || 'User'}
-                    </div>
-                    <div className="text-sm">{m.body}</div>
-                  </div>
-                );
-              })}
+            <div className="stack-xs" style={{ paddingTop: 'var(--space-2)' }}>
+              <span className="text-xs text-muted" style={{ fontWeight: 700 }}>
+                CLAIM TIMELINE
+              </span>
+              <ul className="stack-xs text-xs text-muted" style={{ paddingLeft: 18, margin: 0 }}>
+                <li>Submitted on {new Date(claim.createdAt).toLocaleString()}</li>
+                {claim.decidedAt && (
+                  <li>
+                    {claim.status === 'rejected' ? 'Rejected' : 'Approved'} on{' '}
+                    {new Date(claim.decidedAt).toLocaleString()}
+                  </li>
+                )}
+                {claim.status === 'cancelled' && <li>Cancelled by claimant</li>}
+                {claim.handoverAt && (
+                  <li>Handed over on {new Date(claim.handoverAt).toLocaleString()}</li>
+                )}
+              </ul>
             </div>
-
-            {!['rejected', 'cancelled'].includes(claim.status) && (
-              <form className="row-sm" onSubmit={sendChat}>
-                <Input
-                  placeholder="Write a message…"
-                  value={messageBody}
-                  onChange={e => setMessageBody(e.target.value)}
-                />
-                <Button type="submit" aria-label="Send message">
-                  <Send size={16} />
-                </Button>
-              </form>
-            )}
           </div>
         </Card>
       </div>

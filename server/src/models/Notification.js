@@ -12,6 +12,8 @@ const notificationSchema = new mongoose.Schema(
         'claim_rejected',
         'handover_done',
         'item_expiring',
+        'message',
+        'announcement',
         'system'
       ],
       required: true

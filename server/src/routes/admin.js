@@ -8,6 +8,9 @@ const router = Router();
 router.use(requireAuth, requireRole('admin'));
 
 router.get('/stats', adminController.getStats);
+router.get('/items', adminController.listAllItems);
+router.post('/items/:id/status', adminController.updateItemStatus);
+router.post('/broadcast', adminController.broadcastAnnouncement);
 router.get('/users', adminController.listUsers);
 router.patch('/users/:id', adminController.updateUser);
 router.get('/flags', adminController.listFlags);

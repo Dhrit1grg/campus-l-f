@@ -35,6 +35,7 @@ export function initSocket(httpServer) {
       if (!token) return next(new Error('Unauthorized'));
       const payload = jwt.verify(token, env.JWT_SECRET);
       socket.userId = payload.sub;
+      socket.userRole = payload.role || 'user';
       return next();
     } catch {
       return next(new Error('Unauthorized'));
@@ -43,6 +44,9 @@ export function initSocket(httpServer) {
 
   io.on('connection', socket => {
     socket.join(`user:${socket.userId}`);
+    if (socket.userRole) {
+      socket.join(`role:${socket.userRole}`);
+    }
   });
 
   return io;
@@ -51,4 +55,16 @@ export function initSocket(httpServer) {
 export function emitToUser(userId, event, payload) {
   if (!io || !userId) return;
   io.to(`user:${String(userId)}`).emit(event, payload);
+}
+
+export function emitToClaimParticipants(claim, event, payload) {
+  if (!io || !claim) return;
+  const claimantId = claim.claimant?._id || claim.claimant;
+  const ownerId = claim.item?.reportedBy?._id || claim.item?.reportedBy;
+  const rooms = new Set(['role:security', 'role:admin']);
+  if (claimantId) rooms.add(`user:${String(claimantId)}`);
+  if (ownerId) rooms.add(`user:${String(ownerId)}`);
+  for (const room of rooms) {
+    io.to(room).emit(event, payload);
+  }
 }

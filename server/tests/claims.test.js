@@ -7,7 +7,7 @@ process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-only-jwt-secret-key-at-least-32-chars';
 
 const { default: app } = await import('../src/app.js');
-const { clearTestOutbox, getTestOutbox } = await import('../src/services/mailer.js');
+const { clearTestOutbox } = await import('../src/services/mailer.js');
 
 let mongod;
 
@@ -29,9 +29,6 @@ beforeEach(async () => {
 async function registerVerified(email, name = 'Student') {
   const agent = request.agent(app);
   await agent.post('/api/auth/register').send({ name, email, password: 'Password1' });
-  const text = getTestOutbox().at(-1).text;
-  const token = decodeURIComponent(text.match(/token=([^\s&]+)/)[1]);
-  await agent.post('/api/auth/verify-email').send({ token });
   return agent;
 }
 
@@ -109,5 +106,47 @@ describe('Phase 6 claims, proof of ownership, chat, and handover', () => {
     const goodHandover = await finder.post(`/api/claims/${ownerClaimId}/handover`).send({ code });
     expect(goodHandover.status).toBe(200);
     expect(goodHandover.body.claim.status).toBe('handed_over');
+  });
+
+  it('reopens item to open when a claim is unclaimed or rejected and exposes myClaim/itemClaims', async () => {
+    const finder = await registerVerified('finder7@campus.edu', 'Finder');
+    const claimant = await registerVerified('claimant7@campus.edu', 'Claimant');
+
+    const itemRes = await finder.post('/api/items').send({
+      type: 'found',
+      category: 'Electronics',
+      color: 'White',
+      zone: 'Library',
+      dateFrom: '2026-08-19',
+      title: 'White wireless earbuds',
+      description: 'Found on desk 4.'
+    });
+    const itemId = itemRes.body.item._id;
+
+    const cRes = await claimant.post(`/api/items/${itemId}/claims`).send({
+      note: 'Lost these near desk 4.'
+    });
+    expect(cRes.status).toBe(201);
+    const claimId = cRes.body.claim._id;
+
+    // Both claimant and finder see direct links to the claim chat from item detail
+    const claimantItem = await claimant.get(`/api/items/${itemId}`);
+    expect(claimantItem.body.item.status).toBe('claimed');
+    expect(claimantItem.body.myClaim._id).toBe(claimId);
+
+    const finderItem = await finder.get(`/api/items/${itemId}`);
+    expect(finderItem.body.itemClaims).toHaveLength(1);
+    expect(finderItem.body.itemClaims[0]._id).toBe(claimId);
+
+    // Approve then unclaim/reject because wrong claimant
+    await finder.post(`/api/claims/${claimId}/approve`);
+    const rejected = await finder
+      .post(`/api/claims/${claimId}/reject`)
+      .send({ reason: 'Wrong owner' });
+    expect(rejected.status).toBe(200);
+
+    const reopened = await finder.get(`/api/items/${itemId}`);
+    expect(reopened.body.item.status).toBe('open');
+    expect(reopened.body.item.claimedBy).toBeNull();
   });
 });

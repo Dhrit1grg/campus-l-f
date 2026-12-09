@@ -16,7 +16,7 @@ const matchSchema = new mongoose.Schema(
     explanations: { type: [String], default: [] },
     status: {
       type: String,
-      enum: ['new', 'seen', 'dismissed', 'confirmed'],
+      enum: ['new', 'seen', 'saved', 'dismissed', 'confirmed'],
       default: 'new',
       index: true
     }

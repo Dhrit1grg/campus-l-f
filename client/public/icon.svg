@@ -1,5 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <path d="M22 34a14 14 0 0 1 14-14h46l24 24v50a14 14 0 0 1-14 14H36a14 14 0 0 1-14-14V34Z" fill="#F2A900" />
-  <circle cx="84" cy="40" r="8" fill="#1C1B18" />
-  <text x="54" y="88" text-anchor="middle" font-family="system-ui, sans-serif" font-size="52" font-weight="700" fill="#1C1B18">F</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <path
+    d="M5 11a6 6 0 0 1 6-6h15.2a4 4 0 0 1 2.83 1.17l5.8 5.8A4 4 0 0 1 36 14.8V29a6 6 0 0 1-6 6H11a6 6 0 0 1-6-6V11Z"
+    fill="#F2A900"
+  />
+  <circle cx="27.5" cy="12.5" r="2.75" fill="#1C1B18" />
+  <path
+    d="M13 15h8.5M13 20.5h6M13 26v-11"
+    stroke="#1C1B18"
+    stroke-width="2.6"
+    stroke-linecap="round"
+  />
 </svg>

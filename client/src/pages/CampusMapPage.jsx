@@ -84,8 +84,8 @@ export default function CampusMapPage() {
           title={`No active reports in ${selectedZone}`}
           description="Select another building on the map or post a new report."
           action={
-            <Link to="/app/report">
-              <Button>Report an item</Button>
+            <Link to={`/app/report?zone=${encodeURIComponent(selectedZone)}`}>
+              <Button>Report in {selectedZone}</Button>
             </Link>
           }
         />

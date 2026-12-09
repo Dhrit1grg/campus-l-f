@@ -94,7 +94,13 @@ export default function ReportPage() {
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState(() => {
     const paramType = searchParams.get('type');
-    const override = paramType === 'lost' || paramType === 'found' ? { type: paramType } : {};
+    const paramCategory = searchParams.get('category');
+    const paramZone = searchParams.get('zone');
+    const override = {
+      ...(paramType === 'lost' || paramType === 'found' ? { type: paramType } : {}),
+      ...(paramCategory ? { category: paramCategory } : {}),
+      ...(paramZone ? { zone: paramZone } : {})
+    };
     try {
       const saved = localStorage.getItem(DRAFT_KEY);
       return saved
@@ -106,6 +112,7 @@ export default function ReportPage() {
   });
   const [photos, setPhotos] = useState([]);
   const [busy, setBusy] = useState(false);
+  const [submittedResult, setSubmittedResult] = useState(null);
 
   const { data: meta } = useQuery({
     queryKey: ['meta'],
@@ -182,6 +189,18 @@ export default function ReportPage() {
       toast.warning('Add a short title and description before continuing.');
       return;
     }
+    if (step === 2 && draft.dateFrom && draft.dateTo) {
+      const fromMs = new Date(draft.dateFrom).getTime();
+      const toMs = new Date(draft.dateTo).getTime();
+      if (toMs < fromMs) {
+        toast.warning('"To" date cannot be earlier than "From" date.');
+        return;
+      }
+      if (toMs - fromMs > 31 * 24 * 60 * 60 * 1000) {
+        toast.warning('Date range cannot exceed 31 days.');
+        return;
+      }
+    }
     setStep(s => Math.min(STEPS.length - 1, s + 1));
   }
 
@@ -201,12 +220,115 @@ export default function ReportPage() {
       const res = await itemsApi.create(fd);
       localStorage.removeItem(DRAFT_KEY);
       toast.success("Report submitted. We'll tell you when something matches.");
-      navigate(`/app/items/${res.item._id}`);
+      setSubmittedResult({ item: res.item, matches: res.matches || [] });
     } catch (err) {
       toast.error(err.message);
     } finally {
       setBusy(false);
     }
+  }
+
+  function resetWizard() {
+    setSubmittedResult(null);
+    setDraft(initialDraft);
+    setPhotos([]);
+    setStep(0);
+  }
+
+  if (submittedResult?.item) {
+    const created = submittedResult.item;
+    const instantMatches = submittedResult.matches.slice(0, 3);
+    return (
+      <div className="stack-lg" style={{ maxWidth: 760, marginInline: 'auto' }}>
+        <Card style={{ padding: 'var(--space-6)' }}>
+          <div className="stack-md">
+            <div className="row-sm" style={{ color: 'var(--color-success)' }}>
+              <CheckCircle2 size={28} strokeWidth={1.75} />
+              <div>
+                <h2 style={{ margin: 0 }}>Report published</h2>
+                <p className="text-sm text-muted">
+                  Your {created.type} report for “{created.title}” is now live.
+                </p>
+              </div>
+            </div>
+
+            <div className="row-sm row-wrap" style={{ gap: 'var(--space-2)' }}>
+              <Badge variant={created.type === 'lost' ? 'lost' : 'found'}>
+                {created.type}
+              </Badge>
+              <Badge variant="neutral">{created.category}</Badge>
+              <Badge variant="neutral">{created.zone}</Badge>
+              {created.color && <Badge variant="neutral">{created.color}</Badge>}
+            </div>
+
+            <div className="row-sm row-wrap" style={{ paddingTop: 'var(--space-2)' }}>
+              <Button onClick={() => navigate(`/app/items/${created._id}`)}>
+                View my report
+              </Button>
+              <Button variant="secondary" onClick={resetWizard}>
+                Report another item
+              </Button>
+            </div>
+          </div>
+        </Card>
+
+        {instantMatches.length > 0 && (
+          <Card>
+            <div className="stack-md">
+              <div className="row-between">
+                <div className="row-xs">
+                  <Sparkles size={18} color="var(--brand)" strokeWidth={1.75} />
+                  <h3>Top instant matches ({instantMatches.length})</h3>
+                </div>
+                <Button variant="ghost" size="sm" onClick={() => navigate('/app/matches')}>
+                  View all matches
+                </Button>
+              </div>
+              <div className="stack-sm">
+                {instantMatches.map(m => {
+                  const target =
+                    m.otherItem ||
+                    (created.type === 'lost' ? m.foundItem : m.lostItem) ||
+                    m.item;
+                  if (!target?._id) return null;
+                  return (
+                    <div
+                      key={m._id || target._id}
+                      className="row-between"
+                      style={{
+                        padding: 'var(--space-3)',
+                        borderRadius: 'var(--radius-md)',
+                        border: '1px solid var(--border)',
+                        background: 'var(--surface-2)'
+                      }}
+                    >
+                      <div className="stack-xs">
+                        <strong>{target.title}</strong>
+                        <span className="text-xs text-muted">
+                          {target.zone} · {target.category}
+                        </span>
+                      </div>
+                      <div className="row-sm">
+                        <Badge variant={m.score >= 75 ? 'success' : 'info'}>
+                          {m.score}% match
+                        </Badge>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => navigate(`/app/items/${target._id}`)}
+                        >
+                          Inspect
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </Card>
+        )}
+      </div>
+    );
   }
 
   return (

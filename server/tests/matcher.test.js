@@ -8,7 +8,7 @@ process.env.JWT_SECRET = 'test-only-jwt-secret-key-at-least-32-chars';
 
 const { scorePair, getMatchLabel } = await import('../src/services/matcher.js');
 const { default: app } = await import('../src/app.js');
-const { clearTestOutbox, getTestOutbox } = await import('../src/services/mailer.js');
+const { clearTestOutbox } = await import('../src/services/mailer.js');
 
 let mongod;
 
@@ -103,9 +103,6 @@ describe('Matcher v2 unit tests', () => {
     const registerVerified = async (email, name) => {
       const agent = request.agent(app);
       await agent.post('/api/auth/register').send({ name, email, password: 'Password1' });
-      const text = getTestOutbox().at(-1).text;
-      const token = decodeURIComponent(text.match(/token=([^\s&]+)/)[1]);
-      await agent.post('/api/auth/verify-email').send({ token });
       return agent;
     };
 
@@ -142,5 +139,15 @@ describe('Matcher v2 unit tests', () => {
 
     const list2 = await user1.get('/api/matches');
     expect(list2.body.data).toHaveLength(0);
+
+    const restored = await user1.post(`/api/matches/${matchId}/restore`);
+    expect(restored.status).toBe(200);
+
+    const saved = await user1.post(`/api/matches/${matchId}/save`);
+    expect(saved.status).toBe(200);
+
+    const savedList = await user1.get('/api/matches?status=saved');
+    expect(savedList.body.data).toHaveLength(1);
+    expect(savedList.body.data[0]._id).toBe(matchId);
   });
 });

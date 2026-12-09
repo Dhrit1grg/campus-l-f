@@ -1,6 +1,6 @@
 {
   "name": "Findly Campus",
-  "short_name": "Findly",
+  "short_name": "Findly Campus",
   "description": "Smart campus lost-and-found reporting, matching, and verified returns.",
   "start_url": "/",
   "display": "standalone",

@@ -3,7 +3,7 @@ import { format } from 'date-fns';
 import {
   Camera,
   Check,
-  MailCheck,
+  LogOut,
   Monitor,
   Moon,
   Sun,
@@ -163,12 +163,16 @@ export default function ProfilePage() {
     }
   }
 
-  async function handleResendVerify() {
+  async function signOutAllDevices() {
+    setBusy(true);
     try {
-      const res = await authApi.resendVerification();
-      toast.success(res.message);
+      await authApi.logoutAll();
+      toast.success('Signed out of all devices.');
+      await signOut();
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -238,9 +242,6 @@ export default function ProfilePage() {
                   {user?.name}
                 </strong>
                 <Badge variant="neutral">{user?.role || 'user'}</Badge>
-                <Badge variant={user?.emailVerified ? 'success' : 'warning'}>
-                  {user?.emailVerified ? 'Verified' : 'Unverified'}
-                </Badge>
               </div>
               <span className="text-sm text-muted">
                 {user?.email} · Joined {joined}
@@ -264,20 +265,6 @@ export default function ProfilePage() {
             )}
           </div>
         </div>
-
-        {!user?.emailVerified && (
-          <div
-            className="alert alert--warning row-between row-wrap"
-            style={{ marginTop: 'var(--space-4)' }}
-          >
-            <span className="row-xs text-sm">
-              <MailCheck size={16} /> Verify your campus email to post and claim items.
-            </span>
-            <Button size="sm" variant="secondary" onClick={handleResendVerify}>
-              Resend verification
-            </Button>
-          </div>
-        )}
       </Card>
 
       {/* Clean Horizontal Tabs */}
@@ -377,6 +364,25 @@ export default function ProfilePage() {
                 </Button>
               </div>
             </form>
+          </Card>
+
+          <Card>
+            <div className="row-between row-wrap">
+              <div className="stack-xs">
+                <h3>Active sessions</h3>
+                <p className="text-sm text-muted">
+                  Revoke refresh tokens across all browsers and mobile devices you signed in on.
+                </p>
+              </div>
+              <Button
+                variant="secondary"
+                icon={<LogOut size={16} />}
+                loading={busy}
+                onClick={signOutAllDevices}
+              >
+                Sign out all devices
+              </Button>
+            </div>
           </Card>
 
           <Card style={{ background: 'var(--danger-tint)', borderColor: 'var(--danger)' }}>

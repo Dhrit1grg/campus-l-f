@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { LayoutGrid, List, Plus, X } from 'lucide-react';
@@ -23,17 +23,47 @@ export default function BrowsePage() {
   const [category, setCategory] = useState(params.get('category') || 'all');
   const [color, setColor] = useState(params.get('color') || 'all');
   const [zone, setZone] = useState(params.get('zone') || 'all');
+  const [status, setStatus] = useState(params.get('status') || 'all');
+  const [dateFrom, setDateFrom] = useState(params.get('dateFrom') || '');
+  const [dateTo, setDateTo] = useState(params.get('dateTo') || '');
   const [sort, setSort] = useState('newest');
   const [page, setPage] = useState(1);
   const [layout, setLayout] = useState('grid');
+
+  useEffect(() => {
+    setSearch(params.get('search') || '');
+    setType(params.get('type') || 'all');
+    setCategory(params.get('category') || 'all');
+    setColor(params.get('color') || 'all');
+    setZone(params.get('zone') || 'all');
+    setStatus(params.get('status') || 'all');
+    setDateFrom(params.get('dateFrom') || '');
+    setDateTo(params.get('dateTo') || '');
+    setPage(1);
+  }, [params]);
 
   const debouncedSearch = useDebounce(search, 300);
 
   const { data: meta } = useQuery({ queryKey: ['meta'], queryFn: metaApi.get });
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['items', { type, category, color, zone, sort, page, search: debouncedSearch }],
+    queryKey: [
+      'items',
+      { type, category, color, zone, status, dateFrom, dateTo, sort, page, search: debouncedSearch }
+    ],
     queryFn: () =>
-      itemsApi.list({ type, category, color, zone, sort, page, pageSize: 12, search: debouncedSearch })
+      itemsApi.list({
+        type,
+        category,
+        color,
+        zone,
+        status,
+        dateFrom,
+        dateTo,
+        sort,
+        page,
+        pageSize: 12,
+        search: debouncedSearch
+      })
   });
 
   const items = data?.data || [];
@@ -50,6 +80,9 @@ export default function BrowsePage() {
     setCategory('all');
     setColor('all');
     setZone('all');
+    setStatus('all');
+    setDateFrom('');
+    setDateTo('');
     setPage(1);
     setParams({});
   }
@@ -63,6 +96,9 @@ export default function BrowsePage() {
     },
     color !== 'all' && { key: 'color', label: color, clear: () => setColor('all') },
     zone !== 'all' && { key: 'zone', label: zone, clear: () => setZone('all') },
+    status !== 'all' && { key: 'status', label: `Status: ${status}`, clear: () => setStatus('all') },
+    dateFrom && { key: 'dateFrom', label: `From: ${dateFrom}`, clear: () => setDateFrom('') },
+    dateTo && { key: 'dateTo', label: `To: ${dateTo}`, clear: () => setDateTo('') },
     debouncedSearch && {
       key: 'search',
       label: `"${debouncedSearch}"`,
@@ -139,22 +175,32 @@ export default function BrowsePage() {
             </div>
           </div>
 
+          <div className="row-xs row-wrap" style={{ paddingTop: 'var(--space-1)' }}>
+            {['all', ...categories].map(cat => (
+              <button
+                key={cat}
+                type="button"
+                className={`pill-chip ${category === cat ? 'pill-chip--active' : ''}`}
+                onClick={() => {
+                  setCategory(cat);
+                  setPage(1);
+                }}
+              >
+                {cat === 'all' ? 'All categories' : cat}
+              </button>
+            ))}
+          </div>
+
           <div
             style={{
               display: 'grid',
               gap: 'var(--space-2)',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))'
+              gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))',
+              alignItems: 'end'
             }}
           >
             <Select
-              value={category}
-              onChange={e => {
-                setCategory(e.target.value);
-                setPage(1);
-              }}
-              options={[{ value: 'all', label: 'All categories' }, ...categories.map(c => ({ value: c, label: c }))]}
-            />
-            <Select
+              label="Color"
               value={color}
               onChange={e => {
                 setColor(e.target.value);
@@ -163,6 +209,7 @@ export default function BrowsePage() {
               options={[{ value: 'all', label: 'All colors' }, ...colors.map(c => ({ value: c, label: c }))]}
             />
             <Select
+              label="Campus zone"
               value={zone}
               onChange={e => {
                 setZone(e.target.value);
@@ -171,6 +218,41 @@ export default function BrowsePage() {
               options={[{ value: 'all', label: 'All zones' }, ...zones.map(z => ({ value: z, label: z }))]}
             />
             <Select
+              label="Status"
+              value={status}
+              onChange={e => {
+                setStatus(e.target.value);
+                setPage(1);
+              }}
+              options={[
+                { value: 'all', label: 'All active' },
+                { value: 'open', label: 'Open only' },
+                { value: 'claimed', label: 'Claimed' },
+                { value: 'returned', label: 'Returned' }
+              ]}
+            />
+            <Input
+              label="From date"
+              type="date"
+              value={dateFrom}
+              max={dateTo || undefined}
+              onChange={e => {
+                setDateFrom(e.target.value);
+                setPage(1);
+              }}
+            />
+            <Input
+              label="To date"
+              type="date"
+              value={dateTo}
+              min={dateFrom || undefined}
+              onChange={e => {
+                setDateTo(e.target.value);
+                setPage(1);
+              }}
+            />
+            <Select
+              label="Sort by"
               value={sort}
               onChange={e => setSort(e.target.value)}
               options={[

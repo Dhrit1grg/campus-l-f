@@ -11,7 +11,7 @@ import {
   signActionToken,
   verifyActionToken
 } from '../services/tokens.js';
-import { sendPasswordResetEmail, sendVerificationEmail } from '../services/mailer.js';
+import { sendPasswordResetEmail } from '../services/mailer.js';
 
 const ACCESS_COOKIE_MS = 15 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -94,11 +94,8 @@ export async function register(req, res) {
   }
 
   const passwordHash = await hashPassword(password);
-  const user = await User.create({ name, email, passwordHash, emailVerified: false });
+  const user = await User.create({ name, email, passwordHash, emailVerified: true });
   await issueSession(res, user);
-
-  const verifyToken = signActionToken(user._id, 'verify_email', '24h');
-  await sendVerificationEmail(user, verifyToken);
 
   return res.status(201).json({ user: safeUser(user) });
 }
@@ -176,40 +173,6 @@ export async function refresh(req, res) {
   return res.json({ user: safeUser(user) });
 }
 
-export async function verifyEmail(req, res) {
-  let payload;
-  try {
-    payload = verifyActionToken(req.body.token, 'verify_email');
-  } catch {
-    throw new ApiError(400, 'INVALID_TOKEN', 'Verification link is invalid or has expired.');
-  }
-
-  const user = await User.findById(payload.sub);
-  if (!user) {
-    throw new ApiError(404, 'USER_NOT_FOUND', 'Account not found.');
-  }
-
-  if (!user.emailVerified) {
-    user.emailVerified = true;
-    await user.save();
-  }
-
-  return res.json({ message: 'Email verified successfully.', user: safeUser(user) });
-}
-
-export async function resendVerification(req, res) {
-  const user = await User.findById(req.userId);
-  if (!user) {
-    throw new ApiError(404, 'USER_NOT_FOUND', 'Account not found.');
-  }
-  if (user.emailVerified) {
-    return res.json({ message: 'Your email is already verified.' });
-  }
-  const token = signActionToken(user._id, 'verify_email', '24h');
-  await sendVerificationEmail(user, token);
-  return res.json({ message: 'Verification email sent.' });
-}
-
 export async function forgotPassword(req, res) {
   const { email } = req.body;
   const user = await User.findOne({ email });
@@ -267,4 +230,10 @@ export async function logout(req, res) {
   }
   clearSessionCookies(res);
   return res.json({ message: 'Signed out.' });
+}
+
+export async function logoutAll(req, res) {
+  await User.updateOne({ _id: req.userId }, { $set: { refreshTokens: [] } });
+  clearSessionCookies(res);
+  return res.json({ message: 'Signed out of all devices.' });
 }

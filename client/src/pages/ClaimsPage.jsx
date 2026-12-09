@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { formatDistanceToNow } from 'date-fns';
 import { ArrowRight, FileCheck2 } from 'lucide-react';
 import { claimsApi } from '../api/claims.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { getItemThumb } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import {
@@ -26,7 +27,9 @@ const STATUS_BADGE = {
 };
 
 export default function ClaimsPage() {
-  const [role, setRole] = useState('claimant');
+  const { user } = useAuth();
+  const isStaff = ['security', 'admin'].includes(user?.role);
+  const [role, setRole] = useState(isStaff ? 'all' : 'claimant');
 
   const { data, isLoading } = useQuery({
     queryKey: ['claims', role],
@@ -45,6 +48,7 @@ export default function ClaimsPage() {
 
       <Tabs
         tabs={[
+          ...(isStaff ? [{ key: 'all', label: 'All campus claims' }] : []),
           { key: 'claimant', label: 'I claimed' },
           { key: 'owner', label: 'Claims on my items' }
         ]}

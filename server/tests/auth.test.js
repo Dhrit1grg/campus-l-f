@@ -33,7 +33,7 @@ function extractToken(text) {
 }
 
 describe('Phase 3 auth, verification, reset, lockout, and role middleware', () => {
-  it('blocks unverified user from posting items until verified', async () => {
+  it('allows newly registered user to post items immediately without email verification', async () => {
     const agent = request.agent(app);
     const reg = await agent.post('/api/auth/register').send({
       name: 'Alice',
@@ -41,9 +41,9 @@ describe('Phase 3 auth, verification, reset, lockout, and role middleware', () =
       password: 'Password1'
     });
     expect(reg.status).toBe(201);
-    expect(reg.body.user.emailVerified).toBe(false);
+    expect(reg.body.user.emailVerified).toBe(true);
 
-    const blocked = await agent.post('/api/items').send({
+    const created = await agent.post('/api/items').send({
       type: 'lost',
       category: 'Keys',
       color: 'Silver',
@@ -52,13 +52,7 @@ describe('Phase 3 auth, verification, reset, lockout, and role middleware', () =
       title: 'Lost key',
       description: 'Silver key near desk.'
     });
-    expect(blocked.status).toBe(403);
-    expect(blocked.body.error.code).toBe('EMAIL_UNVERIFIED');
-
-    const token = extractToken(getTestOutbox().at(-1).text);
-    const verified = await agent.post('/api/auth/verify-email').send({ token });
-    expect(verified.status).toBe(200);
-    expect(verified.body.user.emailVerified).toBe(true);
+    expect(created.status).toBe(201);
   });
 
   it('rotates refresh tokens and detects reuse', async () => {
@@ -152,5 +146,25 @@ describe('Phase 3 auth, verification, reset, lockout, and role middleware', () =
       if (!err) allowed = true;
     });
     expect(allowed).toBe(true);
+  });
+
+  it('revokes all sessions on logout-all', async () => {
+    const agent1 = request.agent(app);
+    await agent1.post('/api/auth/register').send({
+      name: 'Eve',
+      email: 'eve@campus.edu',
+      password: 'Password1'
+    });
+    const agent2 = request.agent(app);
+    await agent2.post('/api/auth/login').send({
+      email: 'eve@campus.edu',
+      password: 'Password1'
+    });
+
+    const outAll = await agent1.post('/api/auth/logout-all');
+    expect(outAll.status).toBe(200);
+
+    const refresh2 = await agent2.post('/api/auth/refresh');
+    expect(refresh2.status).toBe(401);
   });
 });

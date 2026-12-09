@@ -1,4 +1,5 @@
 import Item from '../models/Item.js';
+import Claim from '../models/Claim.js';
 import Report from '../models/Report.js';
 import { rankMatches, scorePair } from '../services/matcher.js';
 import { runMatchesForItem } from '../services/matchRunner.js';
@@ -115,7 +116,37 @@ export async function getItemById(req, res) {
     ).select('+privateDetails')
   );
   if (!item) throw new ApiError(404, 'REPORT_NOT_FOUND', 'Report not found.');
-  return res.json({ item: serializeItem(item, req) });
+
+  const isOwnerOrStaff =
+    String(item.reportedBy?._id || item.reportedBy) === String(req.userId) ||
+    ['security', 'admin'].includes(req.userRole);
+
+  const [myClaim, itemClaims] = await Promise.all([
+    Claim.findOne({
+      item: item._id,
+      claimant: req.userId,
+      status: { $in: ['pending', 'proof_submitted', 'approved', 'handed_over'] }
+    })
+      .sort({ createdAt: -1 })
+      .select('_id status')
+      .lean(),
+    isOwnerOrStaff
+      ? Claim.find({
+          item: item._id,
+          status: { $in: ['pending', 'proof_submitted', 'approved'] }
+        })
+          .sort({ createdAt: -1 })
+          .populate('claimant', 'name')
+          .select('_id status claimant createdAt')
+          .lean()
+      : Promise.resolve([])
+  ]);
+
+  return res.json({
+    item: serializeItem(item, req),
+    myClaim: myClaim || null,
+    itemClaims
+  });
 }
 
 export async function getSimilarItems(req, res) {

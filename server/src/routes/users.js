@@ -12,6 +12,8 @@ router.use(requireAuth);
 router.patch('/me', validate(updateProfileSchema), userController.updateProfile);
 router.post('/me/avatar', uploadPhotos.single('avatar'), userController.uploadAvatar);
 router.post('/me/password', validate(changePasswordSchema), userController.changePassword);
+router.get('/me/saved', userController.listSavedItems);
+router.post('/me/saved/:itemId', userController.toggleSavedItem);
 router.delete('/me', userController.deleteAccount);
 
 export default router;

@@ -1,8 +1,12 @@
 import Item from '../models/Item.js';
 import Claim from '../models/Claim.js';
+import Match from '../models/Match.js';
 import AuditLog from '../models/AuditLog.js';
 import { ApiError } from '../middleware/errorHandler.js';
 import { logAudit } from '../services/audit.js';
+import { runMatchesForItem } from '../services/matchRunner.js';
+import { notifyUser } from '../services/notifier.js';
+import { emitToClaimParticipants } from '../services/socket.js';
 import { hashToken } from '../services/tokens.js';
 
 export async function getQueue(req, res) {
@@ -66,6 +70,83 @@ export async function receiveItem(req, res) {
   return res.json({ item });
 }
 
+export async function logWalkInItem(req, res) {
+  const title = String(req.body.title || '').trim();
+  const description = String(req.body.description || '').trim();
+  const category = String(req.body.category || '').trim();
+  const color = String(req.body.color || '').trim();
+  const zone = String(req.body.zone || '').trim();
+  const location = String(req.body.location || '').trim();
+  const tagNumber = String(req.body.tagNumber || '').trim();
+
+  if (!title || !description || !category || !color || !zone || !location) {
+    throw new ApiError(
+      400,
+      'VALIDATION_ERROR',
+      'Title, description, category, color, zone, and shelf location are required.'
+    );
+  }
+
+  const today = new Date();
+  const item = await Item.create({
+    type: 'found',
+    category,
+    color,
+    zone,
+    dateFrom: today,
+    dateTo: today,
+    title,
+    description,
+    reportedBy: req.userId,
+    custody: {
+      state: 'at_security_desk',
+      location,
+      tagNumber,
+      receivedBy: req.userId,
+      receivedAt: today
+    }
+  });
+
+  await runMatchesForItem(item).catch(() => {});
+
+  await logAudit({
+    actor: req.userId,
+    action: 'security.walk_in_logged',
+    entityType: 'Item',
+    entityId: item._id,
+    meta: { title, zone, location, tagNumber },
+    ip: req.ip
+  });
+
+  return res.status(201).json({ item });
+}
+
+export async function updateCustody(req, res) {
+  const location = String(req.body.location || '').trim();
+  const tagNumber = String(req.body.tagNumber || '').trim();
+  if (!location) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'Custody shelf or desk location is required.');
+  }
+
+  const item = await Item.findOneAndUpdate(
+    { _id: req.params.id, 'custody.state': 'at_security_desk' },
+    { $set: { 'custody.location': location, 'custody.tagNumber': tagNumber } },
+    { returnDocument: 'after' }
+  );
+  if (!item) throw new ApiError(404, 'REPORT_NOT_FOUND', 'Custody item not found.');
+
+  await logAudit({
+    actor: req.userId,
+    action: 'security.custody_updated',
+    entityType: 'Item',
+    entityId: item._id,
+    meta: { location, tagNumber },
+    ip: req.ip
+  });
+
+  return res.json({ item });
+}
+
 export async function securityHandover(req, res) {
   const code = String(req.body.code || '').trim();
   if (!/^\d{6}$/.test(code)) {
@@ -90,6 +171,11 @@ export async function securityHandover(req, res) {
     { $set: { status: 'returned', 'custody.state': 'returned', closedAt: new Date() } }
   );
 
+  await Match.updateMany(
+    { $or: [{ foundItem: claim.item }, { lostItem: claim.item }] },
+    { $set: { status: 'confirmed' } }
+  );
+
   await logAudit({
     actor: req.userId,
     action: 'security.handover_confirmed',
@@ -97,6 +183,22 @@ export async function securityHandover(req, res) {
     entityId: claim._id,
     ip: req.ip
   });
+
+  const itemDoc = await Item.findById(claim.item).select('title reportedBy').lean();
+  if (itemDoc) {
+    emitToClaimParticipants(
+      { claimant: claim.claimant, item: itemDoc },
+      'claim:updated',
+      { claimId: String(claim._id), status: 'handed_over' }
+    );
+    await notifyUser({
+      userId: claim.claimant,
+      type: 'handover_done',
+      title: 'Handover confirmed!',
+      body: `“${itemDoc.title}” has been marked as returned by campus security.`,
+      link: `/app/claims/${claim._id}`
+    }).catch(() => {});
+  }
 
   return res.json({ claim });
 }

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatDistanceToNow } from 'date-fns';
-import { Bell, CheckCheck, Trash2 } from 'lucide-react';
+import { formatDistanceToNow, isToday, isYesterday } from 'date-fns';
+import { Bell, CheckCheck, KeyRound, MessageSquare, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { notificationsApi } from '../api/notifications.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
@@ -19,6 +19,26 @@ export default function NotificationsPage() {
   });
 
   const items = data?.data || [];
+
+  function notifIcon(type) {
+    if (type === 'match') return <Sparkles size={16} color="var(--brand)" />;
+    if (type === 'handover_done') return <KeyRound size={16} color="var(--found)" />;
+    if (String(type).startsWith('claim')) return <ShieldCheck size={16} color="var(--brand)" />;
+    if (type === 'message') return <MessageSquare size={16} color="var(--text-2)" />;
+    return <Bell size={16} color="var(--text-3)" />;
+  }
+
+  const groups = [
+    { label: 'Today', list: items.filter(n => isToday(new Date(n.createdAt))) },
+    { label: 'Yesterday', list: items.filter(n => isYesterday(new Date(n.createdAt))) },
+    {
+      label: 'Earlier',
+      list: items.filter(n => {
+        const d = new Date(n.createdAt);
+        return !isToday(d) && !isYesterday(d);
+      })
+    }
+  ].filter(g => g.list.length > 0);
 
   async function invalidate() {
     await queryClient.invalidateQueries({ queryKey: ['notifications'] });
@@ -82,35 +102,43 @@ export default function NotificationsPage() {
       )}
 
       {!isLoading && items.length > 0 && (
-        <div className="stack-sm">
-          {items.map(n => (
-            <Card key={n._id} compact>
-              <div className="row-between row-wrap">
-                <Link
-                  to={n.link || '/app'}
-                  onClick={() => !n.readAt && markOne(n._id)}
-                  className="stack-xs"
-                  style={{ flex: 1, minWidth: 200 }}
-                >
-                  <div className="row-sm">
-                    <strong>{n.title}</strong>
-                    {!n.readAt && <Badge variant="primary">New</Badge>}
+        <div className="stack-md">
+          {groups.map(group => (
+            <div key={group.label} className="stack-sm">
+              <span className="eyebrow">{group.label}</span>
+              {group.list.map(n => (
+                <Card key={n._id} compact>
+                  <div className="row-between row-wrap">
+                    <Link
+                      to={n.link || '/app'}
+                      onClick={() => !n.readAt && markOne(n._id)}
+                      className="row-sm"
+                      style={{ flex: 1, minWidth: 200, alignItems: 'flex-start' }}
+                    >
+                      <span style={{ paddingTop: 2, flexShrink: 0 }}>{notifIcon(n.type)}</span>
+                      <div className="stack-xs">
+                        <div className="row-sm">
+                          <strong>{n.title}</strong>
+                          {!n.readAt && <Badge variant="primary">New</Badge>}
+                        </div>
+                        <span className="text-sm text-muted">{n.body}</span>
+                        <span className="text-xs text-subtle">
+                          {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
+                        </span>
+                      </div>
+                    </Link>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label="Delete notification"
+                      onClick={() => removeOne(n._id)}
+                    >
+                      <Trash2 size={16} />
+                    </Button>
                   </div>
-                  <span className="text-sm text-muted">{n.body}</span>
-                  <span className="text-xs text-subtle">
-                    {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true })}
-                  </span>
-                </Link>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Delete notification"
-                  onClick={() => removeOne(n._id)}
-                >
-                  <Trash2 size={16} />
-                </Button>
-              </div>
-            </Card>
+                </Card>
+              ))}
+            </div>
           ))}
         </div>
       )}

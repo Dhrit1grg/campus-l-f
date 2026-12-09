@@ -1,11 +1,22 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CheckCircle2, Package, Users } from 'lucide-react';
+import { BarChart3, CheckCircle2, Flag, Megaphone, Package, Shield, Users } from 'lucide-react';
 import { adminApi } from '../api/admin.js';
 import { useDebounce } from '../hooks/useDebounce.js';
 import { useToast } from '../context/ToastContext.jsx';
+import { getItemThumb } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
-import { Badge, Button, Card, Input, Select, Skeleton, Tabs } from '../components/ui/index.js';
+import {
+  Badge,
+  Button,
+  Card,
+  Input,
+  Pagination,
+  Select,
+  Skeleton,
+  Tabs
+} from '../components/ui/index.js';
 
 function BarList({ title, rows = [], barColor = 'var(--brand)' }) {
   const max = Math.max(1, ...rows.map(r => r.count || 0));
@@ -54,22 +65,40 @@ export default function AdminPage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState('analytics');
   const [userSearch, setUserSearch] = useState('');
+  const [usersPage, setUsersPage] = useState(1);
+  const [flagsPage, setFlagsPage] = useState(1);
+  const [itemsPage, setItemsPage] = useState(1);
+  const [itemSearch, setItemSearch] = useState('');
+  const [itemStatus, setItemStatus] = useState('all');
+  const [itemType, setItemType] = useState('all');
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditAction, setAuditAction] = useState('');
   const [zoneName, setZoneName] = useState('');
   const [catName, setCatName] = useState('');
+  const [broadcastTitle, setBroadcastTitle] = useState('');
+  const [broadcastBody, setBroadcastBody] = useState('');
+  const [broadcastBusy, setBroadcastBusy] = useState(false);
   const debouncedSearch = useDebounce(userSearch, 250);
+  const debouncedItemSearch = useDebounce(itemSearch, 250);
 
   const { data: stats, isLoading: loadingStats } = useQuery({
     queryKey: ['admin-stats'],
     queryFn: adminApi.stats
   });
+  const { data: allItemsData } = useQuery({
+    queryKey: ['admin-items', itemsPage, debouncedItemSearch, itemStatus, itemType],
+    queryFn: () =>
+      adminApi.items(itemsPage, { search: debouncedItemSearch, status: itemStatus, type: itemType }),
+    enabled: tab === 'reports'
+  });
   const { data: usersData } = useQuery({
-    queryKey: ['admin-users', debouncedSearch],
-    queryFn: () => adminApi.users(1, debouncedSearch),
+    queryKey: ['admin-users', usersPage, debouncedSearch],
+    queryFn: () => adminApi.users(usersPage, debouncedSearch),
     enabled: tab === 'users'
   });
   const { data: flagsData } = useQuery({
-    queryKey: ['admin-flags'],
-    queryFn: () => adminApi.flags(1),
+    queryKey: ['admin-flags', flagsPage],
+    queryFn: () => adminApi.flags(flagsPage),
     enabled: tab === 'moderation'
   });
   const { data: zonesData } = useQuery({
@@ -83,8 +112,8 @@ export default function AdminPage() {
     enabled: tab === 'content'
   });
   const { data: auditData } = useQuery({
-    queryKey: ['admin-audit'],
-    queryFn: () => adminApi.audit(1),
+    queryKey: ['admin-audit', auditPage, auditAction],
+    queryFn: () => adminApi.audit(auditPage, auditAction),
     enabled: tab === 'audit'
   });
 
@@ -124,20 +153,41 @@ export default function AdminPage() {
     }
   }
 
+  async function sendBroadcast(e) {
+    e.preventDefault();
+    if (!broadcastTitle.trim() || !broadcastBody.trim()) return;
+    setBroadcastBusy(true);
+    try {
+      const res = await adminApi.broadcast({
+        title: broadcastTitle.trim(),
+        body: broadcastBody.trim()
+      });
+      setBroadcastTitle('');
+      setBroadcastBody('');
+      toast.success(`Announcement sent to ${res.sentCount} active user(s).`);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBroadcastBusy(false);
+    }
+  }
+
   return (
     <div className="stack-lg">
       <PageHeader
         eyebrow="ADMINISTRATION"
         title="Campus Admin Console"
-        description="Analytics, moderation queue, user roles, zones/categories, and audit logs."
+        description="Analytics, all reports, moderation queue, user roles, announcements, and audit logs."
       />
 
       <Tabs
         tabs={[
           { key: 'analytics', label: 'Analytics' },
-          { key: 'moderation', label: 'Moderation' },
+          { key: 'reports', label: 'All Reports' },
+          { key: 'moderation', label: `Moderation${stats?.openFlags ? ` (${stats.openFlags})` : ''}` },
           { key: 'users', label: 'Users' },
           { key: 'content', label: 'Zones & Categories' },
+          { key: 'broadcast', label: 'Broadcast' },
           { key: 'audit', label: 'Audit Log' }
         ]}
         activeKey={tab}
@@ -154,7 +204,10 @@ export default function AdminPage() {
                 { label: 'Active users', val: stats?.totalUsers || 0, icon: Users, bg: 'var(--surface-2)' },
                 { label: 'Total reports', val: stats?.totalItems || 0, icon: Package, bg: 'var(--brand-tint)' },
                 { label: 'Returned items', val: stats?.returnedItems || 0, icon: CheckCircle2, bg: 'var(--found-tint)' },
-                { label: 'Return rate', val: `${stats?.returnRate || 0}%`, icon: BarChart3, bg: 'var(--brand-tint)' }
+                { label: 'Return rate', val: `${stats?.returnRate || 0}%`, icon: BarChart3, bg: 'var(--brand-tint)' },
+                { label: 'Active claims', val: stats?.pendingClaims || 0, icon: Shield, bg: 'var(--surface-2)' },
+                { label: 'In security custody', val: stats?.inCustodyItems || 0, icon: Package, bg: 'var(--found-tint)' },
+                { label: 'Open flags', val: stats?.openFlags || 0, icon: Flag, bg: 'var(--lost-tint)' }
               ].map(tile => {
                 const Icon = tile.icon;
                 return (
@@ -192,6 +245,181 @@ export default function AdminPage() {
           </div>
         ))}
 
+      {tab === 'reports' && (
+        <div className="stack-md">
+          <Card compact>
+            <div className="row-sm row-wrap">
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <Input
+                  placeholder="Search reports by title, zone, category…"
+                  value={itemSearch}
+                  onChange={e => {
+                    setItemSearch(e.target.value);
+                    setItemsPage(1);
+                  }}
+                />
+              </div>
+              <Select
+                value={itemType}
+                onChange={e => {
+                  setItemType(e.target.value);
+                  setItemsPage(1);
+                }}
+                options={[
+                  { value: 'all', label: 'All types' },
+                  { value: 'lost', label: 'Lost' },
+                  { value: 'found', label: 'Found' }
+                ]}
+              />
+              <Select
+                value={itemStatus}
+                onChange={e => {
+                  setItemStatus(e.target.value);
+                  setItemsPage(1);
+                }}
+                options={[
+                  { value: 'all', label: 'All statuses' },
+                  { value: 'open', label: 'Open' },
+                  { value: 'claimed', label: 'Claimed' },
+                  { value: 'verified', label: 'Verified' },
+                  { value: 'returned', label: 'Returned' },
+                  { value: 'closed', label: 'Closed' },
+                  { value: 'removed', label: 'Removed' }
+                ]}
+              />
+            </div>
+          </Card>
+
+          <div className="stack-sm">
+            {(allItemsData?.data || []).map(item => (
+              <Card key={item._id} compact>
+                <div className="row-between row-wrap">
+                  <div className="row-sm" style={{ flex: 1, minWidth: 240 }}>
+                    <img
+                      src={getItemThumb(item)}
+                      alt={item.title}
+                      style={{
+                        width: 52,
+                        height: 48,
+                        borderRadius: 'var(--radius-sm)',
+                        objectFit: 'cover',
+                        flexShrink: 0
+                      }}
+                    />
+                    <div className="stack-xs">
+                      <div className="row-xs row-wrap">
+                        <Link to={`/app/items/${item._id}`} className="link-inline">
+                          <strong>{item.title}</strong>
+                        </Link>
+                        <Badge variant={item.type === 'lost' ? 'lost' : 'found'}>{item.type}</Badge>
+                        <Badge variant="neutral">{item.status}</Badge>
+                      </div>
+                      <span className="text-xs text-muted">
+                        {item.zone} · {item.category} · by {item.reportedBy?.name || 'User'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="row-xs row-wrap">
+                    {item.status !== 'open' && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          adminApi
+                            .updateItemStatus(item._id, 'open')
+                            .then(() => {
+                              queryClient.invalidateQueries({ queryKey: ['admin-items'] });
+                              toast.success('Report reopened.');
+                            })
+                        }
+                      >
+                        Reopen
+                      </Button>
+                    )}
+                    {!['returned', 'closed'].includes(item.status) && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          adminApi
+                            .updateItemStatus(item._id, 'returned')
+                            .then(() => {
+                              queryClient.invalidateQueries({ queryKey: ['admin-items'] });
+                              toast.success('Marked returned.');
+                            })
+                        }
+                      >
+                        Mark returned
+                      </Button>
+                    )}
+                    {item.status !== 'removed' && (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() =>
+                          adminApi
+                            .updateItemStatus(item._id, 'removed')
+                            .then(() => {
+                              queryClient.invalidateQueries({ queryKey: ['admin-items'] });
+                              toast.info('Report hidden.');
+                            })
+                        }
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          <Pagination
+            page={itemsPage}
+            totalPages={Math.max(1, Math.ceil((allItemsData?.total || 0) / 20))}
+            onPageChange={setItemsPage}
+          />
+        </div>
+      )}
+
+      {tab === 'broadcast' && (
+        <Card style={{ maxWidth: 560 }}>
+          <form className="stack-md" onSubmit={sendBroadcast}>
+            <div className="row-xs">
+              <Megaphone size={18} color="var(--brand)" />
+              <h3 style={{ margin: 0 }}>Campus-wide announcement</h3>
+            </div>
+            <p className="text-sm text-muted">
+              Send a real-time notification to all active students and staff (e.g. desk hours,
+              unclaimed item clearance, or campus lost-and-found notices).
+            </p>
+            <Input
+              label="Announcement title"
+              placeholder="e.g. Security Desk Extended Hours This Week"
+              value={broadcastTitle}
+              onChange={e => setBroadcastTitle(e.target.value)}
+              minLength={3}
+              required
+            />
+            <Input
+              label="Message"
+              multiline
+              rows={3}
+              placeholder="Share clear details for students and staff…"
+              value={broadcastBody}
+              onChange={e => setBroadcastBody(e.target.value)}
+              minLength={5}
+              required
+            />
+            <div>
+              <Button type="submit" loading={broadcastBusy}>
+                Send to all active users
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
       {tab === 'moderation' && (
         <div className="stack-sm">
           {(flagsData?.data || []).length === 0 && (
@@ -201,10 +429,38 @@ export default function AdminPage() {
           )}
           {(flagsData?.data || []).map(flag => (
             <Card key={flag._id} compact>
-              <div className="row-between row-wrap">
-                <div className="stack-xs">
-                  <strong>Reason: {flag.reason}</strong>
-                  <span className="text-xs text-muted">{flag.details || 'No extra details'}</span>
+              <div className="row-between row-wrap" style={{ gap: 'var(--space-3)' }}>
+                <div className="row-sm" style={{ flex: 1, minWidth: 240 }}>
+                  {flag.item && (
+                    <img
+                      src={getItemThumb(flag.item)}
+                      alt={flag.item.title}
+                      style={{
+                        width: 56,
+                        height: 56,
+                        borderRadius: 'var(--radius-sm)',
+                        objectFit: 'cover',
+                        flexShrink: 0
+                      }}
+                    />
+                  )}
+                  <div className="stack-xs">
+                    <div className="row-xs row-wrap">
+                      <strong>Reason: {flag.reason}</strong>
+                      {flag.item && <Badge variant="neutral">{flag.item.status}</Badge>}
+                    </div>
+                    {flag.item && (
+                      <Link to={`/app/items/${flag.item._id}`} className="link-inline text-sm">
+                        {flag.item.title} ({flag.item.zone} · {flag.item.category})
+                      </Link>
+                    )}
+                    <span className="text-xs text-muted">{flag.details || 'No extra details'}</span>
+                    {flag.reporter?.email && (
+                      <span className="text-xs text-subtle">
+                        Flagged by {flag.reporter.name} ({flag.reporter.email})
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="row-xs">
                   <Button
@@ -233,6 +489,11 @@ export default function AdminPage() {
               </div>
             </Card>
           ))}
+          <Pagination
+            page={flagsPage}
+            totalPages={Math.max(1, Math.ceil((flagsData?.total || 0) / 20))}
+            onPageChange={setFlagsPage}
+          />
         </div>
       )}
 
@@ -242,7 +503,10 @@ export default function AdminPage() {
             <Input
               placeholder="Search users by name or campus email…"
               value={userSearch}
-              onChange={e => setUserSearch(e.target.value)}
+              onChange={e => {
+                setUserSearch(e.target.value);
+                setUsersPage(1);
+              }}
             />
           </Card>
           <div className="stack-sm">
@@ -250,7 +514,7 @@ export default function AdminPage() {
               <Card key={u._id} compact>
                 <div className="row-between row-wrap">
                   <div className="stack-xs">
-                    <div className="row-sm">
+                    <div className="row-sm row-wrap">
                       <strong>{u.name}</strong>
                       <Badge variant={u.status === 'active' ? 'success' : 'danger'}>
                         {u.status}
@@ -258,7 +522,7 @@ export default function AdminPage() {
                     </div>
                     <span className="text-xs text-muted">{u.email}</span>
                   </div>
-                  <div className="row-sm">
+                  <div className="row-sm row-wrap">
                     <Select
                       value={u.role}
                       onChange={e => updateUser(u._id, { role: e.target.value })}
@@ -280,6 +544,11 @@ export default function AdminPage() {
               </Card>
             ))}
           </div>
+          <Pagination
+            page={usersPage}
+            totalPages={Math.max(1, Math.ceil((usersData?.total || 0) / 20))}
+            onPageChange={setUsersPage}
+          />
         </div>
       )}
 
@@ -298,11 +567,31 @@ export default function AdminPage() {
                   Add
                 </Button>
               </form>
-              <div className="row-xs row-wrap">
+              <div className="stack-xs">
                 {(zonesData?.data || []).map(z => (
-                  <Badge key={z._id} variant="neutral">
-                    {z.name}
-                  </Badge>
+                  <div
+                    key={z._id}
+                    className="row-between"
+                    style={{
+                      padding: '6px 10px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'var(--surface-2)'
+                    }}
+                  >
+                    <span className="text-sm">{z.name}</span>
+                    <Button
+                      size="sm"
+                      variant={z.active !== false ? 'secondary' : 'ghost'}
+                      onClick={async () => {
+                        await adminApi.updateZone(z._id, { active: z.active === false });
+                        await queryClient.invalidateQueries({ queryKey: ['admin-zones'] });
+                        await queryClient.invalidateQueries({ queryKey: ['meta'] });
+                        toast.success(`Zone ${z.active === false ? 'enabled' : 'disabled'}.`);
+                      }}
+                    >
+                      {z.active !== false ? 'Active' : 'Disabled'}
+                    </Button>
+                  </div>
                 ))}
               </div>
             </div>
@@ -320,11 +609,31 @@ export default function AdminPage() {
                   Add
                 </Button>
               </form>
-              <div className="row-xs row-wrap">
+              <div className="stack-xs">
                 {(catsData?.data || []).map(c => (
-                  <Badge key={c._id} variant="neutral">
-                    {c.name}
-                  </Badge>
+                  <div
+                    key={c._id}
+                    className="row-between"
+                    style={{
+                      padding: '6px 10px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'var(--surface-2)'
+                    }}
+                  >
+                    <span className="text-sm">{c.name}</span>
+                    <Button
+                      size="sm"
+                      variant={c.active !== false ? 'secondary' : 'ghost'}
+                      onClick={async () => {
+                        await adminApi.updateCategory(c._id, { active: c.active === false });
+                        await queryClient.invalidateQueries({ queryKey: ['admin-categories'] });
+                        await queryClient.invalidateQueries({ queryKey: ['meta'] });
+                        toast.success(`Category ${c.active === false ? 'enabled' : 'disabled'}.`);
+                      }}
+                    >
+                      {c.active !== false ? 'Active' : 'Disabled'}
+                    </Button>
+                  </div>
                 ))}
               </div>
             </div>
@@ -333,19 +642,45 @@ export default function AdminPage() {
       )}
 
       {tab === 'audit' && (
-        <div className="stack-sm">
-          {(auditData?.data || []).map(entry => (
-            <Card key={entry._id} compact>
-              <div className="row-between row-wrap text-sm">
-                <span>
-                  <strong className="font-mono text-xs">{entry.action}</strong> · {entry.entityType}
-                </span>
-                <span className="text-xs text-muted">
-                  {entry.actor?.email || 'system'} · {new Date(entry.createdAt).toLocaleString()}
-                </span>
-              </div>
-            </Card>
-          ))}
+        <div className="stack-md">
+          <Card compact>
+            <Select
+              label="Filter by action"
+              value={auditAction}
+              onChange={e => {
+                setAuditAction(e.target.value);
+                setAuditPage(1);
+              }}
+              options={[
+                { value: '', label: 'All actions' },
+                { value: 'claim.approved', label: 'claim.approved' },
+                { value: 'claim.handover_confirmed', label: 'claim.handover_confirmed' },
+                { value: 'admin.user_updated', label: 'admin.user_updated' },
+                { value: 'admin.item_hide', label: 'admin.item_hide' },
+                { value: 'admin.item_restore', label: 'admin.item_restore' },
+                { value: 'user.logout_all', label: 'user.logout_all' }
+              ]}
+            />
+          </Card>
+          <div className="stack-sm">
+            {(auditData?.data || []).map(entry => (
+              <Card key={entry._id} compact>
+                <div className="row-between row-wrap text-sm">
+                  <span>
+                    <strong className="font-mono text-xs">{entry.action}</strong> · {entry.entityType}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {entry.actor?.email || 'system'} · {new Date(entry.createdAt).toLocaleString()}
+                  </span>
+                </div>
+              </Card>
+            ))}
+          </div>
+          <Pagination
+            page={auditPage}
+            totalPages={Math.max(1, Math.ceil((auditData?.total || 0) / 25))}
+            onPageChange={setAuditPage}
+          />
         </div>
       )}
     </div>

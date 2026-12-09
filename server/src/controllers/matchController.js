@@ -10,8 +10,16 @@ export async function listMyMatches(req, res) {
     return res.json({ data: [] });
   }
 
+  const statusParam = req.query.status;
+  const statusFilter =
+    statusParam === 'dismissed'
+      ? 'dismissed'
+      : statusParam === 'saved'
+        ? 'saved'
+        : { $ne: 'dismissed' };
+
   const matches = await Match.find({
-    status: { $ne: 'dismissed' },
+    status: statusFilter,
     $or: [{ lostItem: { $in: myIds } }, { foundItem: { $in: myIds } }]
   })
     .sort({ score: -1, updatedAt: -1 })
@@ -50,6 +58,20 @@ async function ensureMatchParticipant(matchId, userId) {
 export async function dismissMatch(req, res) {
   const match = await ensureMatchParticipant(req.params.id, req.userId);
   match.status = 'dismissed';
+  await match.save();
+  return res.json({ match });
+}
+
+export async function saveMatch(req, res) {
+  const match = await ensureMatchParticipant(req.params.id, req.userId);
+  match.status = 'saved';
+  await match.save();
+  return res.json({ match });
+}
+
+export async function restoreMatch(req, res) {
+  const match = await ensureMatchParticipant(req.params.id, req.userId);
+  match.status = 'seen';
   await match.save();
   return res.json({ match });
 }

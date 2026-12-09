@@ -15,7 +15,7 @@ const userSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
     passwordHash: { type: String, required: true, select: false },
     role: { type: String, enum: ['user', 'security', 'admin'], default: 'user', index: true },
-    emailVerified: { type: Boolean, default: false },
+    emailVerified: { type: Boolean, default: true },
     avatarUrl: { type: String, default: '' },
     phone: { type: String, default: '', trim: true, maxlength: 24, select: false },
     department: { type: String, default: '', trim: true, maxlength: 80 },
@@ -25,6 +25,7 @@ const userSchema = new mongoose.Schema(
       digest: { type: Boolean, default: false }
     },
     status: { type: String, enum: ['active', 'suspended'], default: 'active', index: true },
+    savedItems: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Item' }], default: [] },
     lastLoginAt: { type: Date, default: null },
     failedLoginAttempts: { type: Number, default: 0, select: false },
     lockUntil: { type: Date, default: null, select: false },

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, MapPin, Sparkles, X } from 'lucide-react';
+import { Bookmark, ChevronDown, ChevronUp, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
 import { matchesApi } from '../api/matches.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { getItemThumb } from '../utils/itemImages.js';
@@ -63,9 +63,11 @@ export default function MatchesPage() {
   const [filter, setFilter] = useState('all');
   const [expanded, setExpanded] = useState({});
 
+  const queryStatus = filter === 'saved' ? 'saved' : filter === 'dismissed' ? 'dismissed' : undefined;
+
   const { data, isLoading } = useQuery({
-    queryKey: ['my-matches'],
-    queryFn: matchesApi.mine
+    queryKey: ['my-matches', queryStatus || 'active'],
+    queryFn: () => matchesApi.mine(queryStatus ? { status: queryStatus } : {})
   });
 
   const allMatches = data?.data || [];
@@ -85,6 +87,26 @@ export default function MatchesPage() {
     }
   }
 
+  async function handleSave(id) {
+    try {
+      await matchesApi.save(id);
+      await queryClient.invalidateQueries({ queryKey: ['my-matches'] });
+      toast.success('Match saved to your Saved tab.');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+
+  async function handleRestore(id) {
+    try {
+      await matchesApi.restore(id);
+      await queryClient.invalidateQueries({ queryKey: ['my-matches'] });
+      toast.success('Match restored to active list.');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+
   return (
     <div className="stack-lg">
       <PageHeader
@@ -95,12 +117,17 @@ export default function MatchesPage() {
 
       <Tabs
         tabs={[
-          { key: 'all', label: `All (${allMatches.length})` },
-          { key: 'strong', label: `Strong 75%+ (${allMatches.filter(m => m.score >= 75).length})` },
+          { key: 'all', label: `Active${!queryStatus ? ` (${allMatches.length})` : ''}` },
+          {
+            key: 'strong',
+            label: `Strong 75%+${!queryStatus ? ` (${allMatches.filter(m => m.score >= 75).length})` : ''}`
+          },
           {
             key: 'likely',
-            label: `Likely 55–74% (${allMatches.filter(m => m.score >= 55 && m.score < 75).length})`
-          }
+            label: `Likely 55–74%${!queryStatus ? ` (${allMatches.filter(m => m.score >= 55 && m.score < 75).length})` : ''}`
+          },
+          { key: 'saved', label: 'Saved' },
+          { key: 'dismissed', label: 'Dismissed' }
         ]}
         activeKey={filter}
         onChange={setFilter}
@@ -268,14 +295,36 @@ export default function MatchesPage() {
                         Why this matched{' '}
                         {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleDismiss(m._id)}
-                        aria-label="Dismiss match"
-                      >
-                        <X size={15} /> Not a match
-                      </Button>
+                      {filter !== 'saved' && filter !== 'dismissed' && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleSave(m._id)}
+                            aria-label="Save match"
+                          >
+                            <Bookmark size={15} /> Save
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleDismiss(m._id)}
+                            aria-label="Dismiss match"
+                          >
+                            <X size={15} /> Not a match
+                          </Button>
+                        </>
+                      )}
+                      {(filter === 'saved' || filter === 'dismissed') && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleRestore(m._id)}
+                          aria-label="Restore match"
+                        >
+                          <RotateCcw size={15} /> Restore
+                        </Button>
+                      )}
                     </div>
                     <Link to={`/app/items/${m.foundItem._id}`}>
                       <Button size="sm" variant="accent">
