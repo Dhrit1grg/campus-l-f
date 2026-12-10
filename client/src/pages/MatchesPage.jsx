@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, ChevronDown, ChevronUp, MapPin, RotateCcw, Sparkles, X } from 'lucide-react';
 import { matchesApi } from '../api/matches.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { getItemThumb } from '../utils/itemImages.js';
+import { getItemThumb, handleItemImageError } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
-import { Badge, Button, Card, EmptyState, Skeleton, Tabs } from '../components/ui/index.js';
+import { Badge, Button, Card, EmptyState, InlineLoader, Skeleton, Tabs } from '../components/ui/index.js';
 
 const LABEL_COLOR = {
   Strong: 'var(--found)',
@@ -67,9 +67,10 @@ export default function MatchesPage() {
 
   const queryStatus = filter === 'saved' ? 'saved' : filter === 'dismissed' ? 'dismissed' : undefined;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isFetching } = useQuery({
     queryKey: ['my-matches', queryStatus || 'active'],
-    queryFn: () => matchesApi.mine(queryStatus ? { status: queryStatus } : {})
+    queryFn: () => matchesApi.mine(queryStatus ? { status: queryStatus } : {}),
+    placeholderData: keepPreviousData
   });
 
   const allMatches = data?.data || [];
@@ -115,6 +116,7 @@ export default function MatchesPage() {
         eyebrow="SMART MATCHING"
         title="Smart matches"
         description="Lost and found pairs scored across category, color, campus zone distance, dates, and clues."
+        actions={isFetching && !isLoading ? <InlineLoader label="Updating matches…" /> : null}
       />
 
       <Tabs
@@ -204,6 +206,7 @@ export default function MatchesPage() {
                           <img
                             src={getItemThumb(doc)}
                             alt={doc.title}
+                            onError={e => handleItemImageError(e, doc.category)}
                             style={{
                               width: 68,
                               height: 60,

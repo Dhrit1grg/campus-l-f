@@ -28,15 +28,22 @@ const navItems = [
 ];
 
 export function Sidebar({ user, onSignOut }) {
+  const isStaff = ['security', 'admin'].includes(user?.role);
+  const claimRole = isStaff ? 'all' : 'mine';
+
   const { data: matchData } = useQuery({
     queryKey: ['my-matches'],
-    queryFn: matchesApi.mine,
-    enabled: Boolean(user)
+    queryFn: () => matchesApi.mine(),
+    enabled: Boolean(user),
+    refetchInterval: 30_000
   });
   const { data: claimData } = useQuery({
-    queryKey: ['claims', 'all'],
-    queryFn: () => claimsApi.list(),
-    enabled: Boolean(user)
+    queryKey: ['claims', claimRole],
+    queryFn: () => claimsApi.list(isStaff ? 'all' : undefined),
+    enabled: Boolean(user),
+    staleTime: 0,
+    refetchInterval: 10_000,
+    refetchOnWindowFocus: true
   });
 
   const counts = {

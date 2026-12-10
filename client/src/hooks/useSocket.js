@@ -23,6 +23,9 @@ export function useSocket() {
     socket.on('notification:new', payload => {
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
       queryClient.invalidateQueries({ queryKey: ['notifications-unread'] });
+      queryClient.invalidateQueries({ queryKey: ['claims'] });
+      queryClient.invalidateQueries({ queryKey: ['security-queue'] });
+      queryClient.invalidateQueries({ queryKey: ['my-matches'] });
       if (payload?.notification?.title) {
         toast.info(payload.notification.body, { title: payload.notification.title });
       }
@@ -37,8 +40,11 @@ export function useSocket() {
     socket.on('claim:updated', payload => {
       if (payload?.claimId) {
         queryClient.invalidateQueries({ queryKey: ['claim', payload.claimId] });
-        queryClient.invalidateQueries({ queryKey: ['claims'] });
       }
+      queryClient.invalidateQueries({ queryKey: ['claims'] });
+      queryClient.invalidateQueries({ queryKey: ['security-queue'] });
+      queryClient.invalidateQueries({ queryKey: ['my-items'] });
+      queryClient.invalidateQueries({ queryKey: ['items'] });
     });
 
     socket.on('claim:read', payload => {

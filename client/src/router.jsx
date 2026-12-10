@@ -2,7 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import { AppShell } from './components/layout/AppShell.jsx';
-import { Skeleton } from './components/ui/index.js';
+import { PageLoader } from './components/ui/index.js';
 
 const HomePage = lazy(() => import('./pages/HomePage.jsx'));
 const SecurityPage = lazy(() => import('./pages/SecurityPage.jsx'));
@@ -26,12 +26,7 @@ const DevUiPage = lazy(() => import('./pages/DevUiPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 
 function PageFallback() {
-  return (
-    <div className="container-max stack-md" style={{ padding: 'var(--space-6)' }}>
-      <Skeleton height={32} width="40%" />
-      <Skeleton height={160} />
-    </div>
-  );
+  return <PageLoader fullScreen label="Loading Findly Campus…" />;
 }
 
 export function ProtectedRoute({ children }) {

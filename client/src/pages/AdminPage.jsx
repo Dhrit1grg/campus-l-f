@@ -5,7 +5,7 @@ import { BarChart3, CheckCircle2, Download, Edit3, Flag, Megaphone, Package, Shi
 import { adminApi } from '../api/admin.js';
 import { useDebounce } from '../hooks/useDebounce.js';
 import { useToast } from '../context/ToastContext.jsx';
-import { getItemThumb } from '../utils/itemImages.js';
+import { getItemThumb, handleItemImageError } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import {
   Badge,
@@ -406,6 +406,7 @@ export default function AdminPage() {
                     <img
                       src={getItemThumb(item)}
                       alt={item.title}
+                      onError={e => handleItemImageError(e, item.category)}
                       style={{
                         width: 52,
                         height: 48,
@@ -549,6 +550,7 @@ export default function AdminPage() {
                     <img
                       src={getItemThumb(flag.item)}
                       alt={flag.item.title}
+                      onError={e => handleItemImageError(e, flag.item.category)}
                       style={{
                         width: 56,
                         height: 56,

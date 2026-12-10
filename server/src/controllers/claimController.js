@@ -116,36 +116,59 @@ export async function createClaim(req, res) {
     .populate('claimant', 'name')
     .populate({ path: 'item', populate: { path: 'reportedBy', select: 'name' } });
 
+  emitToClaimParticipants(populated, 'claim:updated', {
+    claimId: String(claim._id),
+    status: populated.status
+  });
+
   return res.status(201).json({ claim: serializeClaim(populated, req) });
 }
 
 export async function listClaims(req, res) {
   const role = req.query.role;
+  const isStaff = ['security', 'admin'].includes(req.userRole);
+
   const myItems = await Item.find({ reportedBy: req.userId }).select('_id').lean();
   const myItemIds = myItems.map(i => i._id);
 
+  const claimantFilter = { claimant: req.userId };
+  const ownerFilter = { item: { $in: myItemIds } };
+
   let filter;
-  if (role === 'all' && ['security', 'admin'].includes(req.userRole)) {
+  if (role === 'all' && isStaff) {
     filter = {};
   } else if (role === 'claimant') {
-    filter = { claimant: req.userId };
+    filter = claimantFilter;
   } else if (role === 'owner') {
-    filter = { item: { $in: myItemIds } };
+    filter = ownerFilter;
   } else {
-    filter = { $or: [{ claimant: req.userId }, { item: { $in: myItemIds } }] };
+    filter = { $or: [claimantFilter, ownerFilter] };
   }
 
-  const claims = await Claim.find(filter)
-    .sort({ createdAt: -1 })
-    .limit(100)
-    .populate('claimant', 'name')
-    .populate({
-      path: 'item',
-      select: '+privateDetails',
-      populate: { path: 'reportedBy', select: 'name' }
-    });
+  const [claims, claimantCount, ownerCount, allCount] = await Promise.all([
+    Claim.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .populate('claimant', 'name')
+      .populate({
+        path: 'item',
+        select: 'title type category zone status photoUrl photos reportedBy',
+        populate: { path: 'reportedBy', select: 'name' }
+      })
+      .lean(),
+    Claim.countDocuments(claimantFilter),
+    myItemIds.length ? Claim.countDocuments(ownerFilter) : Promise.resolve(0),
+    isStaff ? Claim.countDocuments({}) : Promise.resolve(0)
+  ]);
 
-  return res.json({ data: claims.map(c => serializeClaim(c, req)) });
+  return res.json({
+    data: claims.map(c => serializeClaim(c, req)),
+    counts: {
+      claimant: claimantCount,
+      owner: ownerCount,
+      ...(isStaff ? { all: allCount } : {})
+    }
+  });
 }
 
 async function loadAuthorizedClaim(claimId, req) {
@@ -276,6 +299,11 @@ export async function rejectClaim(req, res) {
     entityId: claim._id,
     meta: { reason: claim.rejectionReason },
     ip: req.ip
+  });
+
+  emitToClaimParticipants(claim, 'claim:updated', {
+    claimId: String(claim._id),
+    status: claim.status
   });
 
   return res.json({ claim: serializeClaim(claim, req) });

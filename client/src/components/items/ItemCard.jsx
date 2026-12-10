@@ -1,8 +1,7 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
-import { MapPin, Package } from 'lucide-react';
-import { getItemThumb } from '../../utils/itemImages.js';
+import { MapPin } from 'lucide-react';
+import { getItemThumb, handleItemImageError } from '../../utils/itemImages.js';
 import { Badge, Card } from '../ui/index.js';
 
 const COLOR_HEX = {
@@ -22,7 +21,6 @@ const COLOR_HEX = {
 
 export function ItemCard({ item, action, matchScore, layout = 'grid' }) {
   const thumb = getItemThumb(item);
-  const [broken, setBroken] = useState(false);
   const relDate = item.createdAt
     ? formatDistanceToNow(new Date(item.createdAt), { addSuffix: true })
     : '';
@@ -52,17 +50,13 @@ export function ItemCard({ item, action, matchScore, layout = 'grid' }) {
               position: 'relative'
             }}
           >
-            {thumb && !broken ? (
-              <img
-                src={thumb}
-                alt={item.title}
-                loading="lazy"
-                onError={() => setBroken(true)}
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            ) : (
-              <Package size={28} color="var(--text-3)" />
-            )}
+            <img
+              src={thumb}
+              alt={item.title}
+              loading="lazy"
+              onError={e => handleItemImageError(e, item.category)}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
             {typeof matchScore === 'number' && (
               <span style={{ position: 'absolute', top: 8, right: 8 }}>
                 <Badge variant="primary">{matchScore}% match</Badge>

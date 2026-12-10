@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
@@ -6,11 +5,9 @@ import {
   ArrowRight,
   CheckCircle2,
   FileCheck2,
-  Lightbulb,
   Plus,
   Search,
-  Sparkles,
-  X
+  Sparkles
 } from 'lucide-react';
 import { itemsApi } from '../api/items.js';
 import { matchesApi } from '../api/matches.js';
@@ -28,23 +25,35 @@ function getGreeting() {
 
 export default function HomePage() {
   const { user } = useAuth();
-  const [tipDismissed, setTipDismissed] = useState(false);
+  const isStaff = ['security', 'admin'].includes(user?.role);
 
   const { data: mineData, isLoading: loadingMine } = useQuery({
     queryKey: ['my-items'],
-    queryFn: itemsApi.mine
+    queryFn: itemsApi.mine,
+    staleTime: 0,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true
   });
   const { data: matchData } = useQuery({
     queryKey: ['my-matches'],
-    queryFn: () => matchesApi.mine()
+    queryFn: () => matchesApi.mine(),
+    staleTime: 0,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true
   });
   const { data: claimData } = useQuery({
-    queryKey: ['claims', 'all'],
-    queryFn: () => claimsApi.list()
+    queryKey: ['claims', isStaff ? 'all' : 'mine'],
+    queryFn: () => claimsApi.list(isStaff ? 'all' : undefined),
+    staleTime: 0,
+    refetchInterval: 10_000,
+    refetchOnWindowFocus: true
   });
   const { data: recentData, isLoading: loadingRecent } = useQuery({
-    queryKey: ['items', { page: 1, pageSize: 4 }],
-    queryFn: () => itemsApi.list({ page: 1, pageSize: 4 })
+    queryKey: ['items', { page: 1, pageSize: 6 }],
+    queryFn: () => itemsApi.list({ page: 1, pageSize: 6 }),
+    staleTime: 0,
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true
   });
 
   const myItems = mineData?.items || [];
@@ -60,7 +69,7 @@ export default function HomePage() {
   const pendingReview = claims.filter(
     c =>
       ['pending', 'proof_submitted'].includes(c.status) &&
-      String(c.item?.reportedBy?._id || c.item?.reportedBy) === String(user?.id)
+      (isStaff || String(c.item?.reportedBy?._id || c.item?.reportedBy) === String(user?.id))
   );
 
   const firstName = user?.name?.split(' ')[0] || 'there';
@@ -98,6 +107,7 @@ export default function HomePage() {
           {
             label: 'My open reports',
             value: openMine,
+            to: '/app/my-reports',
             icon: Search,
             bg: 'var(--surface-2)',
             fg: 'var(--text)'
@@ -105,13 +115,15 @@ export default function HomePage() {
           {
             label: 'Smart matches',
             value: matches.length,
+            to: '/app/matches',
             icon: Sparkles,
             bg: 'var(--brand-tint)',
             fg: 'var(--text)'
           },
           {
-            label: 'Active claims',
+            label: isStaff ? 'Campus active claims' : 'Active claims',
             value: activeClaims,
+            to: '/app/claims',
             icon: FileCheck2,
             bg: 'var(--warning-tint)',
             fg: 'var(--warning)'
@@ -119,6 +131,7 @@ export default function HomePage() {
           {
             label: 'Items returned',
             value: returnedMine,
+            to: '/app/my-reports',
             icon: CheckCircle2,
             bg: 'var(--found-tint)',
             fg: 'var(--found)'
@@ -126,37 +139,39 @@ export default function HomePage() {
         ].map(stat => {
           const Icon = stat.icon;
           return (
-            <Card key={stat.label} compact>
-              <div className="row-md">
-                <span
-                  style={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 10,
-                    background: stat.bg,
-                    color: stat.fg,
-                    display: 'grid',
-                    placeItems: 'center',
-                    flexShrink: 0
-                  }}
-                >
-                  <Icon size={19} strokeWidth={1.75} />
-                </span>
-                <div className="stack-xs">
-                  <strong
-                    className="tabular"
+            <Link key={stat.label} to={stat.to}>
+              <Card compact interactive>
+                <div className="row-md">
+                  <span
                     style={{
-                      fontFamily: 'var(--font-display)',
-                      fontSize: '1.65rem',
-                      lineHeight: 1.05
+                      width: 40,
+                      height: 40,
+                      borderRadius: 10,
+                      background: stat.bg,
+                      color: stat.fg,
+                      display: 'grid',
+                      placeItems: 'center',
+                      flexShrink: 0
                     }}
                   >
-                    {loadingMine ? '–' : stat.value}
-                  </strong>
-                  <span className="text-xs text-muted">{stat.label}</span>
+                    <Icon size={19} strokeWidth={1.75} />
+                  </span>
+                  <div className="stack-xs">
+                    <strong
+                      className="tabular"
+                      style={{
+                        fontFamily: 'var(--font-display)',
+                        fontSize: '1.65rem',
+                        lineHeight: 1.05
+                      }}
+                    >
+                      {loadingMine ? '–' : stat.value}
+                    </strong>
+                    <span className="text-xs text-muted">{stat.label}</span>
+                  </div>
                 </div>
-              </div>
-            </Card>
+              </Card>
+            </Link>
           );
         })}
       </div>
@@ -308,29 +323,6 @@ export default function HomePage() {
               )}
             </div>
           </Card>
-
-          {!tipDismissed && (
-            <Card compact style={{ background: 'var(--brand-tint)' }}>
-              <div className="row-between">
-                <div className="row-sm text-xs">
-                  <Lightbulb size={16} strokeWidth={1.75} />
-                  <span>
-                    Press <kbd className="font-mono">/</kbd> to search,{' '}
-                    <kbd className="font-mono">Ctrl+K</kbd> for quick jump, or{' '}
-                    <kbd className="font-mono">G R</kbd> to report an item.
-                  </span>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label="Dismiss tip"
-                  onClick={() => setTipDismissed(true)}
-                >
-                  <X size={15} />
-                </Button>
-              </div>
-            </Card>
-          )}
         </div>
 
         {/* Right: Recent Campus Activity */}

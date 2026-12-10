@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { BellRing, LayoutGrid, List, Plus, X } from 'lucide-react';
 import { authApi } from '../api/auth.js';
 import { itemsApi, metaApi } from '../api/items.js';
@@ -12,6 +12,7 @@ import {
   Button,
   Card,
   EmptyState,
+  InlineLoader,
   Input,
   Pagination,
   Select,
@@ -48,7 +49,7 @@ export default function BrowsePage() {
   const debouncedSearch = useDebounce(search, 300);
 
   const { data: meta } = useQuery({ queryKey: ['meta'], queryFn: metaApi.get });
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, isLoading, isFetching, isError, error } = useQuery({
     queryKey: [
       'items',
       { type, category, color, zone, status, dateFrom, dateTo, sort, page, search: debouncedSearch }
@@ -64,14 +65,15 @@ export default function BrowsePage() {
         dateTo,
         sort,
         page,
-        pageSize: 12,
+        pageSize: 18,
         search: debouncedSearch
-      })
+      }),
+    placeholderData: keepPreviousData
   });
 
   const items = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.max(1, Math.ceil(total / 12));
+  const totalPages = Math.max(1, Math.ceil(total / 18));
 
   const zones = meta?.zones?.map(z => z.name) || [];
   const categories = meta?.categories?.map(c => c.name) || [];
@@ -91,21 +93,69 @@ export default function BrowsePage() {
   }
 
   const activeFilters = [
-    type !== 'all' && { key: 'type', label: `Type: ${type}`, clear: () => setType('all') },
+    type !== 'all' && {
+      key: 'type',
+      label: `Type: ${type}`,
+      clear: () => {
+        setType('all');
+        setPage(1);
+      }
+    },
     category !== 'all' && {
       key: 'category',
       label: category,
-      clear: () => setCategory('all')
+      clear: () => {
+        setCategory('all');
+        setPage(1);
+      }
     },
-    color !== 'all' && { key: 'color', label: color, clear: () => setColor('all') },
-    zone !== 'all' && { key: 'zone', label: zone, clear: () => setZone('all') },
-    status !== 'all' && { key: 'status', label: `Status: ${status}`, clear: () => setStatus('all') },
-    dateFrom && { key: 'dateFrom', label: `From: ${dateFrom}`, clear: () => setDateFrom('') },
-    dateTo && { key: 'dateTo', label: `To: ${dateTo}`, clear: () => setDateTo('') },
+    color !== 'all' && {
+      key: 'color',
+      label: color,
+      clear: () => {
+        setColor('all');
+        setPage(1);
+      }
+    },
+    zone !== 'all' && {
+      key: 'zone',
+      label: zone,
+      clear: () => {
+        setZone('all');
+        setPage(1);
+      }
+    },
+    status !== 'all' && {
+      key: 'status',
+      label: `Status: ${status}`,
+      clear: () => {
+        setStatus('all');
+        setPage(1);
+      }
+    },
+    dateFrom && {
+      key: 'dateFrom',
+      label: `From: ${dateFrom}`,
+      clear: () => {
+        setDateFrom('');
+        setPage(1);
+      }
+    },
+    dateTo && {
+      key: 'dateTo',
+      label: `To: ${dateTo}`,
+      clear: () => {
+        setDateTo('');
+        setPage(1);
+      }
+    },
     debouncedSearch && {
       key: 'search',
       label: `"${debouncedSearch}"`,
-      clear: () => setSearch('')
+      clear: () => {
+        setSearch('');
+        setPage(1);
+      }
     }
   ].filter(Boolean);
 
@@ -133,11 +183,14 @@ export default function BrowsePage() {
         title="Browse active reports"
         description={`${total} active ${total === 1 ? 'report' : 'reports'} across campus`}
         actions={
-          <Link to="/app/report">
-            <Button>
-              <Plus size={16} /> New report
-            </Button>
-          </Link>
+          <div className="row-sm">
+            {isFetching && !isLoading && <InlineLoader label="Updating…" />}
+            <Link to="/app/report">
+              <Button>
+                <Plus size={16} /> New report
+              </Button>
+            </Link>
+          </div>
         }
       />
 

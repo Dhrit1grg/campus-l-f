@@ -8,7 +8,7 @@ import { itemsApi } from '../api/items.js';
 import { matchesApi } from '../api/matches.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { getItemPhotos } from '../utils/itemImages.js';
+import { getItemPhotos, handleItemImageError } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { ItemCard } from '../components/items/ItemCard.jsx';
 import { ClaimDialog } from '../components/claims/ClaimDialog.jsx';
@@ -90,9 +90,18 @@ export default function ItemDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="stack-md">
+      <div className="stack-lg">
         <Skeleton height={36} width="50%" />
-        <Skeleton height={280} />
+        <div
+          style={{
+            display: 'grid',
+            gap: 'var(--space-6)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))'
+          }}
+        >
+          <Skeleton height={280} />
+          <Skeleton height={220} />
+        </div>
       </div>
     );
   }
@@ -249,6 +258,7 @@ export default function ItemDetailPage() {
                     <img
                       src={p.thumbUrl || p.url}
                       alt={`${item.title} photo ${idx + 1}`}
+                      onError={e => handleItemImageError(e, item.category)}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
                   </button>

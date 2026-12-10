@@ -25,7 +25,6 @@ export function TopBar({ user, unreadCount = 0 }) {
   const { resolvedTheme, toggleTheme } = useTheme();
   const [query, setQuery] = useState('');
   const [bellOpen, setBellOpen] = useState(false);
-  const searchRef = useRef(null);
   const bellRef = useRef(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -53,29 +52,6 @@ export function TopBar({ user, unreadCount = 0 }) {
         ? 'Claim detail'
         : 'Findly');
 
-  useEffect(() => {
-    function onKeyDown(event) {
-      const tag = event.target?.tagName?.toLowerCase();
-      if (
-        tag === 'input' ||
-        tag === 'textarea' ||
-        tag === 'select' ||
-        event.target?.isContentEditable
-      ) {
-        return;
-      }
-      if (event.key === '/') {
-        event.preventDefault();
-        searchRef.current?.focus();
-      } else if (event.key === 'n') {
-        event.preventDefault();
-        navigate('/app/report');
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navigate]);
-
   function handleSearch(e) {
     e.preventDefault();
     const trimmed = query.trim();
@@ -92,30 +68,15 @@ export function TopBar({ user, unreadCount = 0 }) {
       <form className="app-topbar__search" onSubmit={handleSearch} role="search">
         <Search size={16} strokeWidth={1.75} className="app-topbar__search-icon" aria-hidden="true" />
         <input
-          ref={searchRef}
           type="search"
           aria-label="Search lost and found items"
           placeholder="Search items, zones, clues…"
           value={query}
           onChange={e => setQuery(e.target.value)}
         />
-        <kbd className="app-topbar__kbd" aria-hidden="true">
-          /
-        </kbd>
       </form>
 
       <div className="row-xs">
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => window.dispatchEvent(new CustomEvent('findly:open-cmd'))}
-          aria-label="Open quick jump and keyboard shortcuts"
-          title="Quick jump (Ctrl+K)"
-        >
-          <span className="text-xs">Quick jump</span>
-          <kbd className="cmd-kbd">Ctrl K</kbd>
-        </Button>
-
         <Button
           variant="ghost"
           size="sm"

@@ -9,6 +9,7 @@ export { EmptyState } from './EmptyState.jsx';
 export { FileDropzone } from './FileDropzone.jsx';
 export { Input } from './Input.jsx';
 export { Modal } from './Modal.jsx';
+export { InlineLoader, PageLoader, TopProgressBar } from './PageLoader.jsx';
 export { Pagination } from './Pagination.jsx';
 export { Select } from './Select.jsx';
 export { Skeleton } from './Skeleton.jsx';

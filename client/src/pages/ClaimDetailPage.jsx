@@ -23,7 +23,7 @@ import { claimsApi } from '../api/claims.js';
 import { getSocket } from '../hooks/useSocket.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { getItemThumb } from '../utils/itemImages.js';
+import { getItemThumb, handleItemImageError } from '../utils/itemImages.js';
 import { PageHeader } from '../components/layout/PageHeader.jsx';
 import { Badge, Button, Card, Input, Modal, Skeleton } from '../components/ui/index.js';
 import { QrCode } from '../components/ui/QrCode.jsx';
@@ -117,7 +117,23 @@ export default function ClaimDetailPage() {
     }
   }
 
-  if (isLoading) return <Skeleton height={320} />;
+  if (isLoading) {
+    return (
+      <div className="stack-lg">
+        <Skeleton height={34} width="45%" />
+        <div
+          style={{
+            display: 'grid',
+            gap: 'var(--space-5)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))'
+          }}
+        >
+          <Skeleton height={260} />
+          <Skeleton height={340} />
+        </div>
+      </div>
+    );
+  }
   if (isError || !claim) {
     return (
       <Card>
@@ -238,6 +254,7 @@ export default function ClaimDetailPage() {
                   <img
                     src={getItemThumb(claim.item)}
                     alt={claim.item.title}
+                    onError={e => handleItemImageError(e, claim.item.category)}
                     style={{
                       width: 48,
                       height: 44,

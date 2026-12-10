@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { Home, Plus, Search, Sparkles, User } from 'lucide-react';
+import { FileCheck2, Home, Plus, Search, Sparkles } from 'lucide-react';
 
 export function BottomNav() {
   return (
@@ -39,13 +39,13 @@ export function BottomNav() {
         <span>Matches</span>
       </NavLink>
       <NavLink
-        to="/app/profile"
+        to="/app/claims"
         className={({ isActive }) =>
           `app-bottom-nav__item ${isActive ? 'app-bottom-nav__item--active' : ''}`
         }
       >
-        <User size={20} />
-        <span>Profile</span>
+        <FileCheck2 size={20} />
+        <span>Claims</span>
       </NavLink>
     </nav>
   );
